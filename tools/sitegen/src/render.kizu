@@ -99,9 +99,12 @@ pub fn apply_layout(
     nav_html.append_bytes(var r, install_label);
     nav_html.append_bytes(var r, "</a>");
 
+    let bench_label = if is_ja { "ベンチマーク" } else { "Bench" };
     nav_html.append_bytes(var r, "<a href=\"");
     nav_html.append_bytes(var r, BENCH_URL);
-    nav_html.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">Bench &#8599;</a>");
+    nav_html.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">");
+    nav_html.append_bytes(var r, bench_label);
+    nav_html.append_bytes(var r, " &#8599;</a>");
     nav_html.append_bytes(var r, "<a href=\"");
     nav_html.append_bytes(var r, REPO_URL);
     nav_html.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">GitHub</a>");
@@ -203,7 +206,14 @@ fn render_guide_sidebar(
         i = i + 1;
     }
 
-    out.append_bytes(var r, "</nav></aside><div class=\"drawer-backdrop\" data-toc-backdrop hidden></div>");
+    let bench_ext = if is_ja { "ベンチマーク &#8599;" } else { "Benchmarks &#8599;" };
+    out.append_bytes(var r, "</nav><div class=\"sidebar-links\"><a href=\"");
+    out.append_bytes(var r, BENCH_URL);
+    out.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">");
+    out.append_bytes(var r, bench_ext);
+    out.append_bytes(var r, "</a><a href=\"");
+    out.append_bytes(var r, REPO_URL);
+    out.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">GitHub &#8599;</a></div></aside><div class=\"drawer-backdrop\" data-toc-backdrop hidden></div>");
     return move out;
 }
 

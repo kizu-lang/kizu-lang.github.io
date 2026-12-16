@@ -26,17 +26,6 @@ curl -fsSL https://kizu-lang.github.io/install.sh | sh
   </div>
 </section>
 
-## Quick Install
-
-Install `v0.43.1` with SHA-256 verification on macOS (arm64) and Linux (amd64/arm64), use Homebrew, or download standalone archives directly from [GitHub Releases](https://github.com/kizu-lang/kizu/releases/tag/v0.43.1).
-
-```sh
-curl -fsSL https://kizu-lang.github.io/install.sh | sh
-brew install kizu-lang/tap/kizu
-```
-
-See the [Install guide](/install/) for Windows x64 instructions, release SHA-256 checksums, and `kizu init` quickstart.
-
 ## Why Kizu
 
 <div class="card-grid">
@@ -89,6 +78,16 @@ Kizu tracks runtime efficiency, code size, and build latency continuously with d
     <p>Official Tree-sitter syntax grammar paired with the built-in kizu lsp server for editor diagnostics, completion, and formatting.</p>
   </div>
 </div>
+
+## Homebrew &amp; Standalone Releases
+
+Install `v0.43.1` with Homebrew, or download SHA-256 verified standalone archives for macOS (arm64), Linux (amd64/arm64), and Windows x64 from [GitHub Releases](https://github.com/kizu-lang/kizu/releases/tag/v0.43.1).
+
+```sh
+brew install kizu-lang/tap/kizu
+```
+
+See the [Install guide](/install/) for Windows x64 instructions, release SHA-256 checksums, and `kizu init` quickstart.
 
 <div class="cta-row">
   <a class="btn-primary" href="/guide/">Read The Kizu Guide</a>

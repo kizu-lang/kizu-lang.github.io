@@ -159,7 +159,7 @@ pub fn render_run_widget(
 ) -> string::String {
     var out = string::new(var r);
     let copy_label = if is_ja { "コピー" } else { "Copy" };
-    let run_label = if is_ja { "ブラウザで実行 (Wasm)" } else { "Run in Browser (Wasm)" };
+    let run_label = if is_ja { "ブラウザで実行" } else { "Run in Browser" };
     let tab_ok = if is_ja { "実行コード" } else { "Working" };
     let tab_fail = if is_ja { "コンパイル拒否" } else { "Compile Error" };
     let out_label = if is_ja { "出力" } else { "Output" };
@@ -222,7 +222,7 @@ pub fn render_run_widget(
     if is_wasm and lesson.wasm_raw_bytes > 0 {
         let raw_h = format_bytes_size(var r, lesson.wasm_raw_bytes);
         let gz_h = format_bytes_size(var r, lesson.wasm_gzip_bytes);
-        out.append_bytes(var r, "<span class=\"pill pill-wasm\">");
+        out.append_bytes(var r, "<span class=\"pill pill-wasm\" data-wasm-pill>");
         out.append_bytes(var r, raw_h.as_bytes());
         out.append_bytes(var r, " .wasm (");
         out.append_bytes(var r, gz_h.as_bytes());
@@ -235,13 +235,13 @@ pub fn render_run_widget(
             Native => "",
             CompileFail => "",
         };
-        out.append_bytes(var r, "<span class=\"pill pill-wasm\">");
+        out.append_bytes(var r, "<span class=\"pill pill-wasm\" data-wasm-pill>");
         out.append_bytes(var r, label);
         out.append_bytes(var r, " &middot; ");
         fmt::append_i64(var r, var out, lesson.gpu_lines);
         out.append_bytes(var r, " lines</span>");
     } else {
-        out.append_bytes(var r, "<span class=\"pill\">native</span>");
+        out.append_bytes(var r, "<span class=\"pill\" data-wasm-pill>native</span>");
     }
     out.append_bytes(var r, "</div><div class=\"widget-bar-right\">");
     out.append_bytes(var r, "<button type=\"button\" class=\"mini-btn\" data-copy-code>");
@@ -261,16 +261,19 @@ pub fn render_run_widget(
     out.append_bytes(var r, "</code></pre>");
     if is_gpu {
         let gpu_head = if is_ja { "生成されたシェーダ出力" } else { "Generated shader output" };
+        let gpu_meta = if is_ja { "コンパイル出力" } else { "Compiled output" };
         out.append_bytes(var r, "<div class=\"output-box\"><div class=\"output-head\"><span>");
         out.append_bytes(var r, gpu_head);
-        out.append_bytes(var r, "</span><span class=\"output-meta\">verified at build</span></div><pre class=\"output-pre\">");
+        out.append_bytes(var r, "</span><span class=\"output-meta\">");
+        out.append_bytes(var r, gpu_meta);
+        out.append_bytes(var r, "</span></div><pre class=\"output-pre\">");
         append_html_escaped(var r, var out, lesson.captured_gpu.as_bytes());
         out.append_bytes(var r, "</pre></div>");
     } else {
         let ready_meta = if is_wasm {
-            if is_ja { "検証済み stdout · クリックで Wasm 実行" } else { "verified stdout · click to run live Wasm" }
+            if is_ja { "実行結果サンプル" } else { "Sample output" }
         } else {
-            if is_ja { "検証済みネイティブ出力" } else { "verified native stdout" }
+            if is_ja { "ネイティブ出力" } else { "Native output" }
         };
         out.append_bytes(var r, "<div class=\"output-box\"><div class=\"output-head\"><span>");
         out.append_bytes(var r, out_label);

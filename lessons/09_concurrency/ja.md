@@ -4,11 +4,11 @@ Kizu の並行処理は OS スレッドと明示的な同期プリミティブ�
 
 ## `std::thread::scope` によるゼロコピー Region 共有
 
-`thread::scope<SharedWork>` は、`region r` 上に確保した不変コンテキストをコピーや参照カウントなしでワーカースレッドへ共有借用します。`defer group.deinit(allocator)` が内側ブロックの末尾で全ワーカーを必ず合流させるため、`region r` が解放される前に全スレッドが完了することが構造上保証されます。
+`thread::scope<SharedWork>` は `region r` 上に確保した不変コンテキストをコピーや参照カウントなしでワーカースレッドへ共有借用します。`defer group.deinit(allocator)` が内側ブロックの末尾で全ワーカーを必ず合流させるため、`region r` が解放される前に全スレッドが完了することが構造上保証されます。
 
 ## 構造的な `is_transferable` と `is_shareable`
 
-マーカートレイトを手動実装する代わりに、コンパイラがすべての型について転送可能性（`std::meta::is_transferable<T>()`）と共有可能性（`std::meta::is_shareable<T>()`）を構造から判定します。上の **コンパイル拒否** タブでは、`Region` に紐づく `Array<i64>` を独立スレッド `thread::spawn` へ移動しようとしたコードが、`region escape` 診断によって静的に拒否される様子を確認できます。
+マーカートレイトを手動実装する代わりに、コンパイラがすべての型について転送可能性（`std::meta::is_transferable<T>()`）と共有可能性（`std::meta::is_shareable<T>()`）を構造から判定します。上の **コンパイル拒否** タブでは `Region` に紐づく `Array<i64>` を独立スレッド `thread::spawn` へ移動しようとしたコードが、`region escape` 診断によって静的に拒否される様子を確認できます。
 
 ## 明示的な `std::sync` プリミティブ
 

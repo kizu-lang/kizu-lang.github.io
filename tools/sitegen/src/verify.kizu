@@ -382,6 +382,12 @@ pub fn verify_lesson(
         }
     }
 
+    if captured_stderr.len() > 0 {
+        var dir_prefix = string::from_bytes(var r, meta.dir_path.as_bytes());
+        dir_prefix.append_bytes(var r, "/");
+        captured_stderr = replace_all(var r, captured_stderr.as_bytes(), dir_prefix.as_bytes(), "");
+    }
+
     try check_no_local_paths(meta.slug.as_bytes(), captured_stderr.as_bytes());
     try check_no_local_paths(meta.slug.as_bytes(), captured_stdout.as_bytes());
 

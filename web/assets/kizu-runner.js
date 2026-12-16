@@ -40,19 +40,42 @@ function setupWidgets() {
     const statusEl = widget.querySelector('[data-wasm-status]');
     const wasmUrl = widget.getAttribute('data-wasm-url');
 
+    const wasmPill = widget.querySelector('[data-wasm-pill]');
+    const tabBtns = widget.querySelectorAll('[data-tab-target]');
+    const panes = widget.querySelectorAll('[data-tab-pane]');
+    const isJa = document.documentElement.lang === 'ja';
+    const selectTab = (target) => {
+      const isFail = target === 'fail';
+      for (const b of tabBtns) {
+        const active = b.getAttribute('data-tab-target') === target;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      }
+      for (const p of panes) {
+        p.hidden = p.getAttribute('data-tab-pane') !== target;
+      }
+      if (runBtn) runBtn.hidden = isFail;
+      if (wasmPill) wasmPill.hidden = isFail;
+    };
+
     if (runBtn && outEl && statusEl && wasmUrl) {
       runBtn.addEventListener('click', async () => {
+        if (tabBtns.length > 0) {
+          selectTab('main');
+        }
         runBtn.disabled = true;
         statusEl.classList.remove('is-ok', 'is-err');
-        statusEl.textContent = 'running...';
+        statusEl.textContent = isJa ? '実行中...' : 'Running...';
         try {
           const result = await runKizuModule(wasmUrl);
           outEl.textContent = result.stdout || result.stderr || '(no output)';
-          statusEl.textContent = `ok · ${result.elapsedMs.toFixed(2)} ms · live Wasm`;
+          statusEl.textContent = isJa
+            ? `実行完了 · ${result.elapsedMs.toFixed(2)} ms`
+            : `Ran in ${result.elapsedMs.toFixed(2)} ms`;
           statusEl.classList.add('is-ok');
         } catch (err) {
           outEl.textContent = String(err);
-          statusEl.textContent = 'error';
+          statusEl.textContent = isJa ? 'エラー' : 'Error';
           statusEl.classList.add('is-err');
         } finally {
           runBtn.disabled = false;
@@ -60,19 +83,9 @@ function setupWidgets() {
       });
     }
 
-    const tabBtns = widget.querySelectorAll('[data-tab-target]');
-    const panes = widget.querySelectorAll('[data-tab-pane]');
     for (const btn of tabBtns) {
       btn.addEventListener('click', () => {
-        const target = btn.getAttribute('data-tab-target');
-        for (const b of tabBtns) {
-          const active = b === btn;
-          b.classList.toggle('is-active', active);
-          b.setAttribute('aria-selected', active ? 'true' : 'false');
-        }
-        for (const p of panes) {
-          p.hidden = p.getAttribute('data-tab-pane') !== target;
-        }
+        selectTab(btn.getAttribute('data-tab-target'));
       });
     }
   }

@@ -298,6 +298,26 @@ pre code {
   flex-shrink: 0;
 }
 
+.sidebar-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.sidebar-links a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.sidebar-links a:hover {
+  color: var(--accent);
+}
+
 .drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -320,6 +340,7 @@ h1 {
   font-size: clamp(1.7rem, 3vw, 2.3rem);
   line-height: 1.2;
   letter-spacing: -0.02em;
+  word-break: auto-phrase;
 }
 
 h2 {
@@ -630,7 +651,7 @@ tr:last-child td {
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 600;
-  background: var(--sheet);
+  background: var(--sheet-alt);
   color: var(--muted);
   border: none;
   border-right: 1px solid var(--rule-strong);
@@ -642,8 +663,10 @@ tr:last-child td {
 }
 
 .seg-btn.is-active {
-  background: var(--ink);
-  color: var(--sheet);
+  background: var(--sheet);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .mini-btn,
@@ -677,6 +700,22 @@ tr:last-child td {
   background: #c93e00;
 }
 
+.run-btn[hidden],
+.pill[hidden] {
+  display: none;
+}
+
+.hero-tabs .run-btn {
+  background: var(--ink);
+  color: var(--sheet);
+  border-color: var(--ink);
+}
+
+.hero-tabs .run-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
 .widget-pane {
   min-height: 220px;
   display: flex;
@@ -690,14 +729,45 @@ tr:last-child td {
 
 .code-pre {
   margin: 0;
-  padding: 14px 16px;
+  padding: 12px 14px;
   overflow-x: auto;
+  overflow-y: auto;
   font-family: var(--mono);
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 20px;
   color: var(--ink);
   background: var(--sheet);
   flex: 1;
+}
+
+.code-pre::-webkit-scrollbar,
+.output-pre::-webkit-scrollbar,
+.diag-pre::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.code-pre::-webkit-scrollbar-track,
+.output-pre::-webkit-scrollbar-track,
+.diag-pre::-webkit-scrollbar-track {
+  background: var(--sheet-alt);
+}
+
+.code-pre::-webkit-scrollbar-thumb,
+.output-pre::-webkit-scrollbar-thumb,
+.diag-pre::-webkit-scrollbar-thumb {
+  background: var(--rule-strong);
+  border-radius: 3px;
+}
+
+.kizu-widget .code-pre {
+  max-height: 332px;
+}
+
+.hero-pane .code-pre {
+  max-height: 352px;
+  font-size: 12px;
+  line-height: 20px;
 }
 
 .output-box,
@@ -955,7 +1025,72 @@ tr:last-child td {
   }
 
   .shell {
-    padding: 18px 12px 36px;
+    padding: 16px 12px 32px;
+  }
+
+  .hero-split {
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .hero-copy h1 {
+    font-size: 1.5rem;
+    margin-bottom: 6px;
+  }
+
+  .hero-copy .lead {
+    font-size: 0.92rem;
+    margin-bottom: 10px;
+  }
+
+  .hero-facts {
+    margin: 10px 0;
+    gap: 4px;
+  }
+
+  .hero-facts li {
+    padding: 4px 8px;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .hero-copy .code-panel {
+    margin: 10px 0;
+  }
+
+  .hero-copy .code-panel .code-pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 11.5px;
+    line-height: 18px;
+    padding: 8px 10px;
+  }
+
+  .cta-row {
+    margin-top: 10px;
+    gap: 8px;
+  }
+
+  .widget-bar {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .widget-bar-left,
+  .widget-bar-right {
+    display: contents;
+  }
+
+  .widget-bar .pill {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+
+  .kizu-widget .code-pre,
+  .hero-pane .code-pre {
+    max-height: 220px;
+    font-size: 12px;
+    line-height: 20px;
   }
 
   .pager {

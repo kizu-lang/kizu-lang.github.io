@@ -4,11 +4,11 @@ Kizu は Emscripten・`wasm-bindgen`・JS バンドラを使わずに `wasm32-br
 
 ## 数 KB の自己完結した `.wasm` + `.mjs`
 
-上の **ブラウザで実行 (Wasm)** を押すと、この章のコードからビルドされた `app.wasm` がブラウザ上でそのまま起動・実行されます。同一の `main.kizu` がネイティブの `kizu run`・`kizu test` と軽量なブラウザ Wasm の双方でそのまま動きます。ブラウザ固有のエントリポイントや DOM コールバックが必要な場合は、ターゲットアダプタモジュールで `export "browser" fn` と `extern "browser" fn` を明示的な借用境界のもとで宣言します。
+上の **ブラウザで実行 (Wasm)** を押すと、この章のコードからビルドされた `app.wasm` がブラウザ上でそのまま起動・実行されます。同一の `main.kizu` がネイティブの `kizu run`・`kizu test` と軽量なブラウザ Wasm の双方でそのまま動きます。ブラウザ固有のエントリポイントや DOM コールバックが必要な場合はターゲットアダプタモジュールで `export "browser" fn` と `extern "browser" fn` を明示的な借用境界のもとで宣言します。
 
 - `kizu check --target wasm32-browser` で、32-bit の `usize` / `isize` 幅と型整合性をビルド前に検証できます。
 - `kizu build --target wasm32-browser --opt=size --emit esm -o out` で、ランタイムグルーのない軽量 `app.wasm` と `app.mjs` を生成します。
-- `std::thread` や `std::fs::File` のようなホスト専用 API に到達するコードは、ブラウザ実行時に落とすのではなくビルド時に明示エラーで拒否されます。
+- `std::thread` や `std::fs::File` のようなホスト専用 API に到達するコードはブラウザ実行時に落とすのではなくビルド時に明示エラーで拒否されます。
 
 ## ローカルビルド
 

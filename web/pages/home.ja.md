@@ -1,7 +1,7 @@
 <section class="hero-split">
   <div class="hero-copy">
     <p class="hero-tag">傷を作らない。傷を隠さない</p>
-    <h1>隠れた制御と確保を持たない、メモリ安全なシステムプログラミング言語</h1>
+    <h1>隠れた制御も暗黙確保もない、メモリ安全なシステム言語</h1>
     <p class="lead">LLVM や C を使わず、約 5 MB の単一アーカイブからネイティブ x86-64/ARM64・WebAssembly・GPU シェーダへ直接コンパイル</p>
     <ul class="hero-facts">
       <li>LLVM 不要 &middot; C ランタイム不要 &middot; 単一バイナリ (build / run / test / fmt / lint / lsp)</li>
@@ -25,17 +25,6 @@ curl -fsSL https://kizu-lang.github.io/install.sh | sh
 
   </div>
 </section>
-
-## クイック導入
-
-macOS (arm64) と Linux (amd64/arm64) では SHA-256 検証付きインストーラまたは Homebrew で `v0.43.1` を導入できます。[GitHub Releases](https://github.com/kizu-lang/kizu/releases/tag/v0.43.1) から単体アーカイブを直接取得することも可能です。
-
-```sh
-curl -fsSL https://kizu-lang.github.io/install.sh | sh
-brew install kizu-lang/tap/kizu
-```
-
-Windows x64 の手順、リリース SHA-256 チェックサム、`kizu init` クイックスタートは [導入ガイド](/ja/install/) を参照してください。
 
 ## Kizu の設計境界
 
@@ -89,6 +78,16 @@ Windows x64 の手順、リリース SHA-256 チェックサム、`kizu init` �
     <p>公式 Tree-sitter 構文定義と単一バイナリ内蔵の kizu lsp により、エディタでの診断・補完・フォーマットを提供します。</p>
   </div>
 </div>
+
+## Homebrew・単体リリース
+
+Homebrew での導入に加え、macOS (arm64)・Linux (amd64/arm64)・Windows x64 向けの SHA-256 検証付き単体アーカイブを [GitHub Releases](https://github.com/kizu-lang/kizu/releases/tag/v0.43.1) から直接取得できます。
+
+```sh
+brew install kizu-lang/tap/kizu
+```
+
+Windows x64 の手順、リリース SHA-256 チェックサム、`kizu init` クイックスタートは [導入ガイド](/ja/install/) を参照してください。
 
 <div class="cta-row">
   <a class="btn-primary" href="/ja/guide/">Kizu ガイドを始める</a>

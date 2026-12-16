@@ -39,7 +39,7 @@ Expand-Archive .\kizu-v0.43.1-windows-amd64.zip -DestinationPath "$env:LOCALAPPD
 ```
 
 3. `$env:LOCALAPPDATA\Programs\kizu-v0.43.1-windows-amd64\bin` をユーザーの `PATH` に追加します (`lib\kizu` は `bin` と並列に保ってください)。
-4. ネイティブ Windows 実行ファイルのリンクには、[llvm-mingw](https://github.com/mstorsjo/llvm-mingw) の `bin` ディレクトリを `PATH` に追加します。
+4. ネイティブ Windows 実行ファイルのリンクには [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) の `bin` ディレクトリを `PATH` に追加します。
 
 ## リリースアーカイブと SHA-256 (`v0.43.1`)
 

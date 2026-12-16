@@ -14,7 +14,7 @@ Kizu は **値の不在** (`?T`) と **回復可能な失敗** (`E!T`) を明確
 
 ## `errdefer` による決定的なロールバック
 
-`load_samples()` では、`raw < 0` の検証や `try items.push_alloc(...)` より先に `items` を確保します。直後に `errdefer items.deinit(allocator);` を登録しておくことで、途中でどのエラーを返しても確実に解放され、成功時のみ `return move items;` で所有権が呼び出し元へ移ります。
+`load_samples()` では `raw < 0` の検証や `try items.push_alloc(...)` より先に `items` を確保します。直後に `errdefer items.deinit(allocator);` を登録しておくことで、途中でどのエラーを返しても確実に解放され、成功時のみ `return move items;` で所有権が呼び出し元へ移ります。
 
 ## 未処理エラーのコンパイル時拒否
 

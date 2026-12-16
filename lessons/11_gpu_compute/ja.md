@@ -10,7 +10,7 @@ Kizu は純 Kizu で書かれたコンピュートカーネルを、単一のコ
 - `gpu::thread_index()`・`gpu::local_index()`・`gpu::group_index()` がバックエンド固有マクロなしでディスパッチ座標を返します。
 - `gpu::group_array<[64]f32>()` がワークグループ共有メモリを確保し、`gpu::barrier()` で同期します。
 
-上のパネルに表示されている Metal MSL は、このサイトのビルド時に `kizu build --target metal --opt` が実際に生成した出力です。
+上のパネルに表示されている Metal MSL はこのサイトのビルド時に `kizu build --target metal --opt` が実際に生成した出力です。
 
 ## コンパイル時のポータブル ABI 検査
 
