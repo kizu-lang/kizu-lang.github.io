@@ -1,0 +1,38 @@
+import std::array;
+import std::mem;
+import std::string;
+
+resource struct Session {
+    id: i64,
+}
+
+fn (move self: Session) close() -> void {
+    print(self.id);
+}
+
+fn main() {
+    let session = Session { id: 42 };
+    defer session.close();
+
+    region r(mem::page_backing()) {
+        var out = array::new<string::String>(var r);
+        var joined = string::new(var r);
+        var i: i64 = 0;
+        while i < 3 {
+            region scratch(r) {
+                var tag = string::from_bytes(var scratch, "kizu-");
+                tag.append_byte(var scratch, cast<u8>(48 + i));
+                let view = tag.as_bytes();
+                let saved = string::from_bytes(var r, view);
+                out.push(var r, move saved);
+                if i > 0 {
+                    joined.append_bytes(var r, ",");
+                }
+                joined.append_bytes(var r, view);
+            }
+            i = i + 1;
+        }
+        print(out.len());
+        print(joined.as_bytes());
+    }
+}

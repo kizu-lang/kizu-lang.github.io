@@ -1,0 +1,11 @@
+id = "H3"
+order = 0
+slug = "hero_pqc"
+kind = "hero"
+title_en = "PQC X25519MLKEM768"
+title_ja = "耐量子 X25519MLKEM768"
+summary_en = "Pure-Kizu RFC 10024 post-quantum hybrid key exchange running live in WebAssembly"
+summary_ja = "ブラウザ上の WebAssembly で動く純 Kizu 製 RFC 10024 耐量子ハイブリッド鍵交換"
+mode = "wasm"
+entry = "main.kizu"
+expected_stdout_contains = "X25519MLKEM768 (RFC 10024)\nshared_secret match: true\n"
