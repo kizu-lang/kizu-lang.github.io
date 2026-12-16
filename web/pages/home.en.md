@@ -70,8 +70,8 @@ Kizu tracks runtime efficiency, code size, and build latency continuously with d
     <p>Pure-Kizu HTTP/1.1, HTTP/2, and HTTP/3 (QUIC) client defaulting to X25519MLKEM768 post-quantum TLS 1.3 with zero external C or crypto libraries.</p>
   </div>
   <div class="info-card">
-    <h3><a href="https://github.com/soyukke/kega" target="_blank" rel="noopener">kega &#8599;</a></h3>
-    <p>Headless, deterministic-first game engine written in Kizu targeting Web/Wasm, macOS, and Windows from a single codebase.</p>
+    <h3><a href="https://github.com/kizu-lang/bench" target="_blank" rel="noopener">kizu-lang/bench &#8599;</a></h3>
+    <p>Deterministic Callgrind instruction-count, binary-size, and cold-build benchmark suite tracking Kizu continuously against Go, Zig, and C.</p>
   </div>
   <div class="info-card">
     <h3><a href="https://github.com/kizu-lang/tree-sitter-kizu" target="_blank" rel="noopener">tree-sitter-kizu &amp; kizu lsp &#8599;</a></h3>

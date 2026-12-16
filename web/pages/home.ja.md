@@ -70,8 +70,8 @@ curl -fsSL https://kizu-lang.github.io/install.sh | sh
     <p>純 Kizu 製の HTTP/1.1・HTTP/2・HTTP/3 (QUIC) クライアント。外部 C ライブラリなしで既定の耐量子 TLS 1.3 (X25519MLKEM768) 通信を行います。</p>
   </div>
   <div class="info-card">
-    <h3><a href="https://github.com/soyukke/kega" target="_blank" rel="noopener">kega &#8599;</a></h3>
-    <p>Kizu で実装されたヘッドレス・決定論ファーストのゲームエンジン。単一コードベースから Web/Wasm・macOS・Windows に対応します。</p>
+    <h3><a href="https://github.com/kizu-lang/bench" target="_blank" rel="noopener">kizu-lang/bench &#8599;</a></h3>
+    <p>Callgrind 命令数・バイナリサイズ・コールドビルド時間を Go・Zig・C と継続比較する決定論ベンチマークスイートです。</p>
   </div>
   <div class="info-card">
     <h3><a href="https://github.com/kizu-lang/tree-sitter-kizu" target="_blank" rel="noopener">tree-sitter-kizu &amp; kizu lsp &#8599;</a></h3>
