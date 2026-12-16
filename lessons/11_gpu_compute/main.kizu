@@ -1,0 +1,33 @@
+import std::gpu;
+import std::mem;
+
+@workgroup_size(64)
+export "gpu" fn axpy(x: []f32, var y: []f32, a: f32) -> void {
+    let index = gpu::thread_index();
+    if index < mem::count<f32>(y) {
+        y[index] = a * x[index] + y[index];
+    }
+    return;
+}
+@workgroup_size(64)
+export "gpu" fn block_sum(values: []f32, var sums: []f32) -> void {
+    var storage = gpu::group_array<[64]f32>();
+    let shared = storage.as_mut_slice();
+    let local = gpu::local_index();
+    shared[local] = values[gpu::thread_index()];
+    gpu::barrier();
+
+    var stride: i64 = 32;
+    while stride > 0 {
+        if local < stride {
+            shared[local] = shared[local] + shared[local + stride];
+        }
+        gpu::barrier();
+        stride = stride / 2;
+    }
+
+    if local == 0 {
+        sums[gpu::group_index()] = shared[0];
+    }
+    return;
+}

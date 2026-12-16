@@ -1,0 +1,13 @@
+import std;
+
+fn require_integer<T>(value: T) -> i64 {
+    comptime if T == type<i64> {
+        return value;
+    } else {
+        std::meta::unsupported<T>();
+    }
+}
+
+fn main() {
+    print(require_integer<bool>(true));
+}

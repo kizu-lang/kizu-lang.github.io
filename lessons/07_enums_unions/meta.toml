@@ -1,0 +1,13 @@
+id = "07"
+order = 7
+slug = "enums-unions"
+title_en = "Enums, Unions, and Exhaustive Match"
+title_ja = "列挙型・タグ付き共用体・網羅的 match"
+summary_en = "Model payload-free scalar tags with enum, tagged data with union, and enforce exhaustive match at compile time"
+summary_ja = "ペイロードなしの enum と値を持つ union を使い分け、match の網羅性をコンパイル時に強制する"
+mode = "wasm"
+entry = "main.kizu"
+fail_file = "fail.kizu"
+run_tests = true
+expected_stdout = "priority code: 20\nqueued job: 104\ndispatched priority: 30\nretried count: 2\ndone\n"
+expected_stderr_contains = "is not exhaustive"

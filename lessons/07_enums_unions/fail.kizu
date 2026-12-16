@@ -1,0 +1,16 @@
+enum Priority {
+    Low,
+    Normal,
+    High,
+}
+
+fn priority_code(priority: Priority) -> u16 {
+    return match priority {
+        Low => 10,
+        Normal => 20,
+    };
+}
+
+fn main() {
+    print(priority_code(Priority::High));
+}

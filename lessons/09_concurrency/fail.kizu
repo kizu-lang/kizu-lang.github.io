@@ -1,0 +1,21 @@
+import std::array;
+import std::io;
+import std::mem;
+import std::thread;
+
+fn worker(move state: array::Array<i64>) -> array::Array<i64> {
+    return move state;
+}
+
+fn main() -> void {
+    let allocator = mem::page_allocator();
+    region scratch(mem::page_backing()) {
+        let state = array::new<i64>(var scratch);
+        let _ = thread::spawn<array::Array<i64>, array::Array<i64>>(
+            io::blocking(),
+            allocator,
+            worker,
+            move state
+        );
+    }
+}
