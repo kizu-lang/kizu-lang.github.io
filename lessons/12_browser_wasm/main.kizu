@@ -1,0 +1,31 @@
+import std::mem;
+import std::testing;
+
+fn fnv1a_step(hash: u32, byte: u8) -> u32 {
+    let mixed = hash ^ cast<u32>(byte);
+    return mixed * 16777619;
+}
+
+fn fnv1a_32(bytes: []u8) -> u32 {
+    var hash: u32 = 2166136261;
+    let count = mem::len(bytes);
+    for 0..count |i| {
+        hash = fnv1a_step(hash, bytes[i]);
+    }
+    return hash;
+}
+
+fn grid_index(x: i32, y: i32, width: i32) -> i32 {
+    return y * width + x;
+}
+
+fn main() {
+    print("kizu wasm32-browser ready");
+    print(fnv1a_32("kizu-wasm"));
+    print(grid_index(3, 4, 8));
+}
+
+test "browser wasm helpers match expected values" {
+    testing::expect_equal<u32>(2166136261, fnv1a_32(""));
+    testing::expect_equal<i32>(35, grid_index(3, 4, 8));
+}

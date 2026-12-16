@@ -1,0 +1,12 @@
+id = "12"
+order = 12
+slug = "browser-wasm"
+title_en = "Zero-Dependency Browser Wasm"
+title_ja = "依存ゼロのブラウザ Wasm"
+summary_en = "Compile Kizu directly to kilobyte-scale self-contained .wasm and .mjs modules, then explore next steps"
+summary_ja = "数 KB の自己完結した .wasm と .mjs をブラウザ向けに直接出力し、次のステップへ進む"
+mode = "wasm"
+entry = "main.kizu"
+run_tests = true
+wasm_opt = "size"
+expected_stdout = "kizu wasm32-browser ready\n192361531\n35\n"

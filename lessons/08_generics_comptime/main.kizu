@@ -1,0 +1,94 @@
+import std;
+import std::float;
+import std::fmt;
+import std::mem;
+import std::string;
+import std::testing;
+
+pub struct Metric {
+    pub id: i64,
+    pub active: bool,
+}
+
+fn clamp_value<T>(value: T, low: T, high: T) -> T {
+    if value < low {
+        return low;
+    }
+    if value > high {
+        return high;
+    }
+    return value;
+}
+
+fn kind_label<T>(value: T) -> []u8 {
+    let _ = value;
+    comptime if std::meta::is_struct<T>() {
+        return "struct";
+    } else {
+        return "scalar";
+    }
+}
+
+fn append_scalar<T>(var r: mem::Region, var out: string::String, value: T) -> void {
+    comptime if T == type<i64> {
+        fmt::append_i64(var r, var out, value);
+    } else {
+        comptime if T == type<bool> {
+            fmt::append_bool(var r, var out, value);
+        } else {
+            std::meta::unsupported<T>();
+        }
+    }
+    return;
+}
+
+fn format_fields<T>(var r: mem::Region, value: T) -> string::String {
+    var out = string::new(var r);
+    comptime for std::meta::public_fields<T>() |f| {
+        out.append_bytes(var r, std::meta::field_name<T, f>());
+        out.append_byte(var r, '=');
+        append_scalar<std::meta::field_type<T, f>>(var r, var out, std::meta::field<T, f>(value));
+        out.append_byte(var r, ' ');
+    }
+    return move out;
+}
+
+fn main() {
+    let buffer_bytes = comptime (64 * 4);
+    let clamped_int = clamp_value<i64>(140, 0, 100);
+    let clamped_f64 = clamp_value<f64>(0.75, 0.0, 1.0);
+    let metric = Metric { id: 7, active: true };
+
+    region r(mem::page_backing()) {
+        var s0 = string::from_bytes(var r, "buffer bytes: ");
+        fmt::append_i64(var r, var s0, buffer_bytes);
+        print(s0.as_bytes());
+
+        var s1 = string::from_bytes(var r, "clamp i64: ");
+        fmt::append_i64(var r, var s1, clamped_int);
+        print(s1.as_bytes());
+
+        var s2 = string::from_bytes(var r, "clamp f64: ");
+        float::append(var r, var s2, clamped_f64);
+        print(s2.as_bytes());
+
+        var s3 = string::from_bytes(var r, "kind i64: ");
+        s3.append_bytes(var r, kind_label<i64>(clamped_int));
+        print(s3.as_bytes());
+
+        var s4 = string::from_bytes(var r, "kind Metric: ");
+        s4.append_bytes(var r, kind_label<Metric>(metric));
+        print(s4.as_bytes());
+
+        var s5 = string::from_bytes(var r, "fields: ");
+        let body = format_fields<Metric>(var r, metric);
+        s5.append_bytes(var r, body.as_bytes());
+        print(s5.as_bytes());
+    }
+}
+
+test "generics specialize cleanly" {
+    testing::expect_equal<i64>(10, clamp_value<i64>(10, 0, 20));
+    testing::expect_equal<i64>(0, clamp_value<i64>(-5, 0, 20));
+    testing::expect_equal<f64>(1.0, clamp_value<f64>(2.5, 0.0, 1.0));
+}

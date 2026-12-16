@@ -1,0 +1,117 @@
+import std::crypto;
+import std::fmt;
+import std::io;
+import std::mem;
+import std::string;
+import std::testing;
+
+fn verify_sha3_abc() -> bool {
+    var digest = [32]u8{};
+    let bytes = digest.as_mut_bytes();
+    crypto::sha3_256("abc", var bytes);
+    let expected = [32]u8{
+        0x3a, 0x98, 0x5d, 0xa7, 0x4f, 0xe2, 0x25, 0xb2,
+        0x04, 0x5c, 0x17, 0x2d, 0x6b, 0xd3, 0x90, 0xbd,
+        0x85, 0x5f, 0x08, 0x6e, 0x3e, 0x9d, 0x52, 0x5b,
+        0x46, 0xbf, 0xe2, 0x45, 0x11, 0x43, 0x15, 0x32,
+    };
+    return crypto::equal_constant_time(bytes, expected.as_bytes());
+}
+
+fn verify_mlkem768(io: Io, allocator: Allocator) -> crypto::Error!bool {
+    var ek_buf = [1184]u8{};
+    var dk_buf = [2400]u8{};
+    var ct_buf = [1088]u8{};
+    var alice_buf = [32]u8{};
+    var bob_buf = [32]u8{};
+
+    let ek = ek_buf.as_mut_bytes();
+    let dk = dk_buf.as_mut_bytes();
+    defer crypto::wipe(var dk);
+    let ct = ct_buf.as_mut_bytes();
+    let alice = alice_buf.as_mut_bytes();
+    defer crypto::wipe(var alice);
+    let bob = bob_buf.as_mut_bytes();
+    defer crypto::wipe(var bob);
+
+    try crypto::mlkem_keygen(io, allocator, crypto::MlKem::MlKem768, var ek, var dk);
+    try crypto::mlkem_encaps(io, allocator, crypto::MlKem::MlKem768, ek, var ct, var alice);
+    try crypto::mlkem_decaps(crypto::MlKem::MlKem768, dk, ct, var bob);
+    return crypto::equal_constant_time(alice, bob);
+}
+
+fn verify_hybrid_kem(io: Io, allocator: Allocator, var wiped_ok: bool) -> crypto::Error!bool {
+    var ek_buf = [1216]u8{};
+    var dk_buf = [2432]u8{};
+    var ct_buf = [1120]u8{};
+    var alice_buf = [64]u8{};
+    var bob_buf = [64]u8{};
+
+    let ek = ek_buf.as_mut_bytes();
+    let dk = dk_buf.as_mut_bytes();
+    let ct = ct_buf.as_mut_bytes();
+    let alice = alice_buf.as_mut_bytes();
+    let bob = bob_buf.as_mut_bytes();
+
+    try crypto::x25519_mlkem768_keygen(io, allocator, var ek, var dk);
+    try crypto::x25519_mlkem768_encaps(io, allocator, ek, var ct, var alice);
+    try crypto::x25519_mlkem768_decaps(dk, ct, var bob);
+    let matched = crypto::equal_constant_time(alice, bob);
+
+    crypto::wipe(var dk);
+    crypto::wipe(var alice);
+    crypto::wipe(var bob);
+    let zeros = [64]u8{};
+    wiped_ok = mem::equal_bytes(alice, zeros.as_bytes()) and mem::equal_bytes(bob, zeros.as_bytes());
+    return matched;
+}
+
+fn main() -> crypto::Error!void {
+    let io = io::blocking();
+    let allocator = mem::page_allocator();
+
+    let sha3_ok = verify_sha3_abc();
+    let mlkem_ok = try verify_mlkem768(io, allocator);
+    var wiped_ok = false;
+    let hybrid_ok = try verify_hybrid_kem(io, allocator, var wiped_ok);
+
+    let scheme = crypto::MlKem::MlKem768;
+    region r(mem::page_backing()) {
+        var s0 = string::from_bytes(var r, "sha3-256 vector ok: ");
+        fmt::append_bool(var r, var s0, sha3_ok);
+        print(s0.as_bytes());
+
+        var s1 = string::from_bytes(var r, "ml-kem-768 ek/ct bytes: ");
+        fmt::append_i64(var r, var s1, scheme.encapsulation_key_length());
+        s1.append_byte(var r, '/');
+        fmt::append_i64(var r, var s1, scheme.ciphertext_length());
+        print(s1.as_bytes());
+
+        var s2 = string::from_bytes(var r, "ml-kem-768 shared match: ");
+        fmt::append_bool(var r, var s2, mlkem_ok);
+        print(s2.as_bytes());
+
+        print("x25519-mlkem768 ek/ct bytes: 1216/1120");
+
+        var s3 = string::from_bytes(var r, "x25519-mlkem768 shared match: ");
+        fmt::append_bool(var r, var s3, hybrid_ok);
+        print(s3.as_bytes());
+
+        var s4 = string::from_bytes(var r, "secrets wiped: ");
+        fmt::append_bool(var r, var s4, wiped_ok);
+        print(s4.as_bytes());
+    }
+    return;
+}
+
+test "pure-kizu pqc key exchange" {
+    testing::expect(verify_sha3_abc());
+    let io = io::blocking();
+    let allocator = mem::page_allocator();
+    let mlkem_ok = verify_mlkem768(io, allocator) catch false;
+    testing::expect(mlkem_ok);
+    var wiped = false;
+    let hybrid_ok = verify_hybrid_kem(io, allocator, var wiped) catch false;
+    testing::expect(hybrid_ok);
+    testing::expect(wiped);
+}

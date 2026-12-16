@@ -1,0 +1,79 @@
+import std::fmt;
+import std::mem;
+import std::string;
+import std::testing;
+
+enum Priority {
+    Low,
+    Normal,
+    High,
+}
+
+pub fn (self: Priority) code() -> u16 {
+    return match self {
+        Low => 10,
+        Normal => 20,
+        High => 30,
+    };
+}
+
+union JobEvent {
+    Queued(u16),
+    Dispatched(Priority),
+    Retried(u8),
+    Done,
+}
+
+fn format_event(var r: mem::Region, event: JobEvent) -> string::String {
+    var out = string::new(var r);
+    match event {
+        Queued(id) => {
+            out.append_bytes(var r, "queued job: ");
+            fmt::append_i64(var r, var out, cast<i64>(id));
+        },
+        Dispatched(priority) => {
+            out.append_bytes(var r, "dispatched priority: ");
+            fmt::append_i64(var r, var out, cast<i64>(priority.code()));
+        },
+        Retried(count) => {
+            out.append_bytes(var r, "retried count: ");
+            fmt::append_i64(var r, var out, cast<i64>(count));
+        },
+        Done => {
+            out.append_bytes(var r, "done");
+        },
+    }
+    return move out;
+}
+
+fn main() {
+    region r(mem::page_backing()) {
+        let normal = Priority::Normal;
+        var line = string::from_bytes(var r, "priority code: ");
+        fmt::append_i64(var r, var line, cast<i64>(normal.code()));
+        print(line.as_bytes());
+
+        let events = [4]JobEvent{
+            JobEvent::Queued(104),
+            JobEvent::Dispatched(Priority::High),
+            JobEvent::Retried(2),
+            JobEvent::Done,
+        };
+        for 0..4 |i| {
+            let formatted = format_event(var r, events[i]);
+            print(formatted.as_bytes());
+        }
+    }
+}
+
+test "enum equality and union matching" {
+    let high = Priority::High;
+    testing::expect(high == Priority::High);
+    testing::expect(Priority::Low != high);
+    testing::expect_equal<u16>(30, high.code());
+
+    region r(mem::page_backing()) {
+        let text = format_event(var r, JobEvent::Queued(7));
+        testing::expect(mem::equal_bytes(text.as_bytes(), "queued job: 7"));
+    }
+}

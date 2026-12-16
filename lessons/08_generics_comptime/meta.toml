@@ -1,0 +1,13 @@
+id = "08"
+order = 8
+slug = "generics-comptime"
+title_en = "Generics and Comptime"
+title_ja = "ジェネリクスと comptime"
+summary_en = "Monomorphize generic functions with zero trait boilerplate and branch on types at compile time"
+summary_ja = "トレイトの定型句なしでジェネリクスを単相化し、comptime でコンパイル時分岐と型検査を行う"
+mode = "wasm"
+entry = "main.kizu"
+fail_file = "fail.kizu"
+run_tests = true
+expected_stdout = "buffer bytes: 256\nclamp i64: 100\nclamp f64: 0.75\nkind i64: scalar\nkind Metric: struct\nfields: id=7 active=true \n"
+expected_stderr_contains = "does not support type"

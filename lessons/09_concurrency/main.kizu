@@ -1,0 +1,123 @@
+import std;
+import std::array;
+import std::fmt;
+import std::io;
+import std::mem;
+import std::string;
+import std::sync;
+import std::testing;
+import std::thread;
+
+error ConcurrencyError = thread::Error or mem::Error;
+
+struct SharedWork {
+    items: array::Array<i64>,
+    total: sync::AtomicI64,
+}
+
+fn accumulate(work: SharedWork, move index: i64) -> void {
+    let value = work.items.get_or_panic(index);
+    let _ = work.total.fetch_add(value, sync::Ordering::Relaxed);
+    return;
+}
+
+fn sum_in_scope(io: Io) -> thread::Error!i64 {
+    let allocator = mem::page_allocator();
+    region r(mem::page_backing()) {
+        var items = array::new<i64>(var r);
+        items.push(var r, 10);
+        items.push(var r, 20);
+        items.push(var r, 30);
+        items.push(var r, 40);
+
+        let work = SharedWork { items: move items, total: sync::atomic_i64(0) };
+        {
+            var group = try thread::scope<SharedWork>(io, allocator, work);
+            defer group.deinit(allocator);
+            for 0..4 |index| {
+                match group.spawn<i64>(accumulate, index) {
+                    Started => {},
+                    Failed(failure) => {
+                        let err = failure.err;
+                        let _ = failure.take_state();
+                        return err;
+                    },
+                }
+            }
+        }
+        return work.total.load(sync::Ordering::Relaxed);
+    }
+}
+
+fn update_with_mutex() -> i64 {
+    var mutex = sync::mutex<i64>(17);
+    {
+        var guard = mutex.lock();
+        defer guard.unlock();
+        let value = guard.borrow_mut();
+        value = value + 25;
+    }
+    return mutex.into_inner();
+}
+
+fn relay_channel() -> mem::Error!i64 {
+    let allocator = mem::page_allocator();
+    let ch = try sync::channel<i64>(allocator, 2);
+    let tx = move ch.tx;
+    let rx = move ch.rx;
+    defer rx.deinit(allocator);
+
+    tx.send(12) catch testing::fail("send failed");
+    tx.send(18) catch testing::fail("send failed");
+    tx.deinit(allocator);
+
+    var sum: i64 = 0;
+    if rx.recv() |first| {
+        sum = sum + first;
+    } else |_| {}
+    if rx.recv() |second| {
+        sum = sum + second;
+    } else |_| {}
+    return sum;
+}
+
+fn main() -> ConcurrencyError!void {
+    let io = io::blocking();
+
+    let scoped_sum = try sum_in_scope(io);
+    let mutex_val = update_with_mutex();
+    let chan_sum = try relay_channel();
+    let shareable = comptime std::meta::is_shareable<SharedWork>();
+    let transferable = comptime std::meta::is_transferable<i64>();
+
+    region r(mem::page_backing()) {
+        var s0 = string::from_bytes(var r, "scoped sum: ");
+        fmt::append_i64(var r, var s0, scoped_sum);
+        print(s0.as_bytes());
+
+        var s1 = string::from_bytes(var r, "mutex value: ");
+        fmt::append_i64(var r, var s1, mutex_val);
+        print(s1.as_bytes());
+
+        var s2 = string::from_bytes(var r, "channel sum: ");
+        fmt::append_i64(var r, var s2, chan_sum);
+        print(s2.as_bytes());
+
+        var s3 = string::from_bytes(var r, "shareable: ");
+        fmt::append_bool(var r, var s3, shareable);
+        print(s3.as_bytes());
+
+        var s4 = string::from_bytes(var r, "transferable: ");
+        fmt::append_bool(var r, var s4, transferable);
+        print(s4.as_bytes());
+    }
+    return;
+}
+
+test "structured concurrency and sync primitives" {
+    let scoped = sum_in_scope(io::blocking()) catch -1;
+    testing::expect_equal<i64>(100, scoped);
+    testing::expect_equal<i64>(42, update_with_mutex());
+    let relayed = relay_channel() catch -1;
+    testing::expect_equal<i64>(30, relayed);
+}
