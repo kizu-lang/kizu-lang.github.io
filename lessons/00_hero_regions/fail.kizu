@@ -1,0 +1,14 @@
+import std::array;
+import std::mem;
+import std::string;
+
+fn main() {
+    region r(mem::page_backing()) {
+        var out = array::new<string::String>(var r);
+        region scratch(r) {
+            let tmp = string::from_bytes(var scratch, "ephemeral");
+            out.push(var r, move tmp);
+        }
+        print(out.len());
+    }
+}

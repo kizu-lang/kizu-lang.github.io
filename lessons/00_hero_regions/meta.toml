@@ -1,0 +1,13 @@
+id = "H1"
+order = 0
+slug = "hero_regions"
+kind = "hero"
+title_en = "Regions"
+title_ja = "Region"
+summary_en = "Lexical region arenas and linear resources with compile-time escape checks"
+summary_ja = "レキシカル Region アリーナと線形 resource による静的脱出検査"
+mode = "wasm"
+entry = "main.kizu"
+fail_file = "fail.kizu"
+expected_stdout = "3\nkizu-0,kizu-1,kizu-2\n42\n"
+expected_stderr_contains = "cannot be stored in `out` at region depth 1"

@@ -1,0 +1,6 @@
+type Port = u16 where 1..=65535;
+
+fn main() {
+    let port: Port = 0;
+    print(port.get());
+}

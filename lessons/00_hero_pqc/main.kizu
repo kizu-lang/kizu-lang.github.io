@@ -1,0 +1,51 @@
+import std::crypto;
+import std::io;
+import std::mem;
+
+fn format_hex16(src: []u8, var out: []u8) -> void {
+    let digits = "0123456789abcdef";
+    for 0..16 |i| {
+        let b = cast<i64>(src[i]);
+        out[i * 2] = digits[b >> 4];
+        out[i * 2 + 1] = digits[b & 15];
+    }
+}
+
+fn run_pqc(io: Io, allocator: Allocator) -> crypto::Error!void {
+    var ek_buf = [1216]u8{};
+    var dk_buf = [2432]u8{};
+    var ct_buf = [1120]u8{};
+    var server_buf = [64]u8{};
+    var client_buf = [64]u8{};
+
+    var ek = ek_buf.as_mut_bytes();
+    var dk = dk_buf.as_mut_bytes();
+    var ct = ct_buf.as_mut_bytes();
+    var server_secret = server_buf.as_mut_bytes();
+    var client_secret = client_buf.as_mut_bytes();
+    defer crypto::wipe(var dk);
+    defer crypto::wipe(var server_secret);
+    defer crypto::wipe(var client_secret);
+
+    try crypto::x25519_mlkem768_keygen(io, allocator, var ek, var dk);
+    try crypto::x25519_mlkem768_encaps(io, allocator, ek, var ct, var server_secret);
+    try crypto::x25519_mlkem768_decaps(dk, ct, var client_secret);
+
+    let matched = crypto::equal_constant_time(server_secret, client_secret);
+    var hex_buf = [32]u8{};
+    var hex = hex_buf.as_mut_bytes();
+    format_hex16(client_secret, var hex);
+
+    print("X25519MLKEM768 (RFC 10024)");
+    print(if matched { "shared_secret match: true" } else { "shared_secret match: false" });
+    print(hex);
+    return;
+}
+
+fn main() {
+    let io = io::blocking();
+    let allocator = mem::page_allocator();
+    if run_pqc(io, allocator) {} else |_| {
+        print("pqc error");
+    }
+}
