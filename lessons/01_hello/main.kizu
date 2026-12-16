@@ -1,23 +1,31 @@
+import std::io;
 import std::testing;
 
-struct Pair {
-    left: i64,
-    right: i64,
+struct Tally {
+    label: []u8,
+    base: i64,
+    bonus: i64,
 }
 
-fn sum(pair: Pair) -> i64 {
-    return pair.left + pair.right;
+fn total(tally: Tally) -> i64 {
+    var acc = tally.base;
+    acc = acc + tally.bonus;
+    return acc;
 }
 
-fn main() {
-    let pair = Pair { left: 21, right: 21 };
-    let total = sum(pair);
-    print("hello, kizu");
-    print("21 + 21 = 42");
-    testing::expect(total == 42);
+fn main() -> io::Error!void {
+    let tally = Tally { label: "hello, kizu", base: 20, bonus: 22 };
+    var out = io::stdout_writer();
+    let stream = io::blocking();
+    try out.write_line(stream, tally.label);
+    try out.write(stream, "20 + 22 = ");
+    try out.write_i64(stream, total(tally));
+    try out.write_byte(stream, '\n');
+    try out.flush(stream);
+    return;
 }
 
-test "sum adds both fields" {
-    let pair = Pair { left: 20, right: 22 };
-    testing::expect(sum(pair) == 42);
+test "total sums base and bonus" {
+    let tally = Tally { label: "check", base: 19, bonus: 23 };
+    testing::expect(total(tally) == 42);
 }

@@ -1,0 +1,14 @@
+id = "05"
+order = 5
+slug = "constrained-types"
+kind = "guide"
+title_en = "Constrained Scalar Types"
+title_ja = "制約付きスカラー型"
+summary_en = "Range invariants, pure predicate constraints, zero-niche ?T optimization, and explicit .get() boundaries"
+summary_ja = "範囲不変条件、純粋述語制約、ゼロニッチ ?T 最適化、明示的な .get() 境界"
+mode = "wasm"
+entry = "main.kizu"
+fail_file = "fail.kizu"
+run_tests = true
+expected_stdout = "8080\n443\n8081\ntrue\ntrue\n2\n"
+expected_stderr_contains = "expects Port, got u16"

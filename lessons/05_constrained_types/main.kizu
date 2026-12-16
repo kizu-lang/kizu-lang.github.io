@@ -1,0 +1,43 @@
+import std::mem;
+import std::testing;
+
+type Port = u16 where 1..=65535;
+
+fn is_power_of_two(x: usize) -> bool {
+    return x > 0 and (x & (x - 1)) == 0;
+}
+
+type Alignment = usize where 1..=4096 and is_power_of_two;
+
+fn port_or_https(raw: u16) -> Port {
+    let fallback: Port = 443;
+    return Port::try_from(raw) orelse fallback;
+}
+
+fn next_port(port: Port) -> ?Port {
+    if port.get() == Port::MAX.get() {
+        return null;
+    }
+    return Port::try_from(port.get() + 1);
+}
+
+fn main() -> void {
+    let web = port_or_https(8080);
+    let defaulted = port_or_https(0);
+    print(web.get());
+    print(defaulted.get());
+    if next_port(web) |bumped| {
+        print(bumped.get());
+    }
+    print(Alignment::try_from(64) != null);
+    print(Alignment::try_from(48) == null);
+    print(mem::size_of<?Port>());
+    return;
+}
+
+test "nonzero constrained types use zero niche optimization" {
+    testing::expect(mem::size_of<?Port>() == mem::size_of<u16>());
+    testing::expect(mem::size_of<?Alignment>() == mem::size_of<usize>());
+    testing::expect(Port::try_from(0) == null);
+    testing::expect(Alignment::try_from(128) != null);
+}

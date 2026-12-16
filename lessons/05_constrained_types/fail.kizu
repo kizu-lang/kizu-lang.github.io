@@ -1,0 +1,11 @@
+type Port = u16 where 1..=65535;
+
+fn connect(port: Port) -> u16 {
+    return port.get();
+}
+
+fn main() -> void {
+    let raw: u16 = 8080;
+    print(connect(raw));
+    return;
+}

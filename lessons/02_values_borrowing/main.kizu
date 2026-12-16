@@ -1,0 +1,58 @@
+import std::array;
+import std::mem;
+import std::string;
+import std::testing;
+
+struct Counters {
+    left: i64,
+    right: i64,
+}
+
+fn add_from(var dst: i64, src: i64) -> void {
+    dst = dst + src;
+    return;
+}
+
+fn total_len(text: string::String) -> i64 {
+    return text.len();
+}
+
+fn append_tag(var text: string::String, var r: mem::Region, tag: []u8) -> void {
+    text.append_bytes(var r, tag);
+    return;
+}
+
+fn archive(var r: mem::Region, var log: array::Array<string::String>, move note: string::String) -> void {
+    log.push(var r, move note);
+    return;
+}
+
+fn main() -> void {
+    var counters = Counters { left: 10, right: 32 };
+    add_from(var counters.left, counters.right);
+    print(counters.left);
+
+    region r(mem::page_backing()) {
+        var note = string::from_bytes(var r, "kizu");
+        with note.as_bytes() |view| {
+            print(view);
+        }
+        append_tag(var note, var r, ":mvs");
+        print(total_len(note));
+
+        var log = array::new<string::String>(var r);
+        archive(var r, var log, move note);
+        if log.at(0) |saved| {
+            let bytes = saved.as_bytes();
+            print(bytes);
+        }
+    }
+    return;
+}
+
+test "disjoint field borrow updates left from right" {
+    var counters = Counters { left: 7, right: 5 };
+    add_from(var counters.left, counters.right);
+    testing::expect(counters.left == 12);
+    testing::expect(counters.right == 5);
+}

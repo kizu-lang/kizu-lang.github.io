@@ -1,5 +1,5 @@
 fn main() {
-    let total: i64 = 21;
+    let total: i64 = 20;
     total = 42;
     print(total);
 }

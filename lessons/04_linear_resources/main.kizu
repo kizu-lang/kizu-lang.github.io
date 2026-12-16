@@ -1,0 +1,72 @@
+import std::testing;
+
+error LeaseError {
+    Rejected,
+}
+
+resource struct Lease {
+    id: i64,
+}
+
+pub fn (self: Lease) id_value() -> i64 {
+    return self.id;
+}
+
+pub fn (move self: Lease) release() -> void {
+    print(self.id);
+    return;
+}
+
+fn acquire(id: i64, fail: bool) -> LeaseError!Lease {
+    let lease = Lease { id: id };
+    errdefer lease.release();
+    if fail {
+        return LeaseError::Rejected;
+    }
+    return move lease;
+}
+
+fn run_scoped() -> i64 {
+    let lease = Lease { id: 20 };
+    defer lease.release();
+    return lease.id_value();
+}
+
+fn main() -> void {
+    let direct = Lease { id: 10 };
+    direct.release();
+
+    let seen = run_scoped();
+    print(seen);
+
+    if acquire(30, false) |lease| {
+        defer lease.release();
+        print(lease.id_value() + 1);
+    } else |_| {
+        print(-1);
+    }
+
+    if acquire(40, true) |lease| {
+        lease.release();
+    } else |_| {
+        print(41);
+    }
+    return;
+}
+
+test "acquire returns lease when healthy and rejects on failure" {
+    let ok_id = if acquire(7, false) |lease| {
+        defer lease.release();
+        lease.id_value()
+    } else |_| {
+        -1
+    };
+    testing::expect(ok_id == 7);
+    let failed = if acquire(8, true) |lease| {
+        lease.release();
+        false
+    } else |_| {
+        true
+    };
+    testing::expect(failed);
+}

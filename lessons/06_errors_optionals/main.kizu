@@ -1,0 +1,53 @@
+import std::array;
+import std::mem;
+import std::testing;
+
+error InputError {
+    Negative,
+}
+
+error LoadError = InputError or mem::Error;
+
+fn load_samples(allocator: Allocator, raw: i64) -> LoadError!array::Array<?i64> {
+    var items = array::new_alloc<?i64>(allocator);
+    errdefer items.deinit(allocator);
+    if raw < 0 {
+        return InputError::Negative;
+    }
+    try items.push_alloc(allocator, raw);
+    try items.push_alloc(allocator, null);
+    return move items;
+}
+
+fn first_or_zero(allocator: Allocator, raw: i64) -> LoadError!i64 {
+    var items = try load_samples(allocator, raw);
+    defer items.deinit(allocator);
+    if items.get(0) |slot| {
+        return slot orelse 0;
+    }
+    return 0;
+}
+
+fn main() -> LoadError!void {
+    let allocator = mem::page_allocator();
+    let ok = try first_or_zero(allocator, 42);
+    print(ok);
+
+    let recovered = first_or_zero(allocator, -5) catch -1;
+    print(recovered);
+
+    var items = try load_samples(allocator, 7);
+    defer items.deinit(allocator);
+    if items.get(1) |second| {
+        print(second orelse 99);
+    }
+    return;
+}
+
+test "errdefer cleans up on negative input and try succeeds on valid input" {
+    let allocator = mem::page_allocator();
+    let valid = first_or_zero(allocator, 15) catch -1;
+    let invalid = first_or_zero(allocator, -3) catch -1;
+    testing::expect(valid == 15);
+    testing::expect(invalid == -1);
+}

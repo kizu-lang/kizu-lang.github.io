@@ -1,0 +1,14 @@
+id = "06"
+order = 6
+slug = "errors-optionals"
+kind = "guide"
+title_en = "Error Unions & Optionals"
+title_ja = "エラー共用体と Optional"
+summary_en = "Typed E!T error unions, ?T optionals, try propagation, catch recovery, and errdefer rollback"
+summary_ja = "型付きエラー共用体 E!T、Optional 型 ?T、try 伝播、catch 回復、errdefer ロールバック"
+mode = "wasm"
+entry = "main.kizu"
+fail_file = "fail.kizu"
+run_tests = true
+expected_stdout = "42\n-1\n99\n"
+expected_stderr_contains = "got InputError!i64"

@@ -1,0 +1,57 @@
+import std::array;
+import std::fmt;
+import std::mem;
+import std::string;
+import std::testing;
+
+fn build_tags(var r: mem::Region, count: i64) -> array::Array<string::String> {
+    var kept = array::new<string::String>(var r);
+    var i: i64 = 0;
+    while i < count {
+        region scratch(r) {
+            var tmp = string::from_bytes(var scratch, "job-");
+            fmt::append_i64(var scratch, var tmp, i);
+            let bytes = tmp.as_bytes();
+            let owned = string::from_bytes(var r, bytes);
+            kept.push(var r, move owned);
+        }
+        i = i + 1;
+    }
+    return move kept;
+}
+
+fn sum_in_fixed(limit: i64) -> i64 {
+    var buf = [2048]u8{};
+    region fixed(mem::fixed_backing(var buf)) {
+        var nums = array::new<i64>(var fixed);
+        var i: i64 = 1;
+        while i <= limit {
+            nums.push(var fixed, i * 10);
+            i = i + 1;
+        }
+        var total: i64 = 0;
+        var idx: i64 = 0;
+        while nums.get(idx) |v| {
+            total = total + v;
+            idx = idx + 1;
+        }
+        return total;
+    }
+}
+
+fn main() -> void {
+    region r(mem::page_backing()) {
+        let kept = build_tags(var r, 3);
+        print(kept.len());
+        if kept.at(2) |last| {
+            let bytes = last.as_bytes();
+            print(bytes);
+        }
+    }
+    print(sum_in_fixed(3));
+    return;
+}
+
+test "fixed region computes sum without heap pages" {
+    testing::expect(sum_in_fixed(4) == 100);
+}

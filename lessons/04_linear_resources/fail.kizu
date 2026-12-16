@@ -1,0 +1,14 @@
+resource struct Lease {
+    id: i64,
+}
+
+fn (move self: Lease) release() -> void {
+    print(self.id);
+    return;
+}
+
+fn main() -> void {
+    let lease = Lease { id: 10 };
+    print(lease.id);
+    return;
+}

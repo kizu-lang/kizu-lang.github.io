@@ -1,0 +1,16 @@
+error InputError {
+    Negative,
+}
+
+fn validate(raw: i64) -> InputError!i64 {
+    if raw < 0 {
+        return InputError::Negative;
+    }
+    return raw;
+}
+
+fn main() -> void {
+    let n: i64 = validate(42);
+    print(n);
+    return;
+}

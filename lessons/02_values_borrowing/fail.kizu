@@ -1,0 +1,11 @@
+fn add_from(var dst: i64, src: i64) -> void {
+    dst = dst + src;
+    return;
+}
+
+fn main() -> void {
+    var value: i64 = 21;
+    add_from(var value, value);
+    print(value);
+    return;
+}

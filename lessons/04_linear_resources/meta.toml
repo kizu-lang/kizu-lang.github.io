@@ -1,0 +1,14 @@
+id = "04"
+order = 4
+slug = "linear-resources"
+kind = "guide"
+title_en = "Linear Resources & Defer"
+title_ja = "線形 resource と defer"
+summary_en = "Must-consume resource structs, move self methods, deterministic defer, and compile-time leak prevention"
+summary_ja = "必須消費の resource struct、move self メソッド、決定的な defer、コンパイル時のリーク防止"
+mode = "wasm"
+entry = "main.kizu"
+fail_file = "fail.kizu"
+run_tests = true
+expected_stdout = "10\n20\n20\n31\n30\n40\n41\n"
+expected_stderr_contains = "never deinitialized"

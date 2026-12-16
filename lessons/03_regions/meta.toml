@@ -1,0 +1,14 @@
+id = "03"
+order = 3
+slug = "regions"
+kind = "guide"
+title_en = "Lexical Regions & Scratch"
+title_ja = "レキシカル Region と scratch"
+summary_en = "Deterministic bulk arena reclamation, nested scratch regions, fixed buffers, and static escape prevention"
+summary_ja = "決定的な一括解放アリーナ、ネストした scratch 領域、固定バッファ、静的な領域脱出防止"
+mode = "wasm"
+entry = "main.kizu"
+fail_file = "fail.kizu"
+run_tests = true
+expected_stdout = "3\njob-2\n60\n"
+expected_stderr_contains = "region escape"

@@ -1,13 +1,14 @@
 id = "01"
 order = 1
 slug = "hello"
+kind = "guide"
 title_en = "Hello, Kizu"
 title_ja = "はじめての Kizu"
-summary_en = "Write, test, and run a Kizu program natively and in WebAssembly"
-summary_ja = "最初の Kizu プログラムをネイティブと WebAssembly の両方で動かす"
+summary_en = "Entry point, immutable-by-default bindings, explicit std::io output, and built-in tests"
+summary_ja = "エントリポイント、既定で不変な束縛、明示的な std::io 出力、内蔵テスト"
 mode = "wasm"
 entry = "main.kizu"
 fail_file = "fail.kizu"
 run_tests = true
-expected_stdout = "hello, kizu\n21 + 21 = 42\n"
+expected_stdout = "hello, kizu\n20 + 22 = 42\n"
 expected_stderr_contains = "cannot assign to immutable"

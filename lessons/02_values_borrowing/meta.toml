@@ -1,0 +1,14 @@
+id = "02"
+order = 2
+slug = "values-borrowing"
+kind = "guide"
+title_en = "Values & Borrowing"
+title_ja = "値セマンティクスと借用"
+summary_en = "Mutable value semantics, second-class borrows, call-site var/move, and aliasing prevention without lifetime annotations"
+summary_ja = "可変値セマンティクス、第二級参照、呼び出し側の var/move 明示、ライフタイム注釈なしのエイリアス防止"
+mode = "wasm"
+entry = "main.kizu"
+fail_file = "fail.kizu"
+run_tests = true
+expected_stdout = "42\nkizu\n8\nkizu:mvs\n"
+expected_stderr_contains = "cannot be borrowed while mutably borrowed"
