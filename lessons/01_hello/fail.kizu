@@ -1,0 +1,5 @@
+fn main() {
+    let total: i64 = 21;
+    total = 42;
+    print(total);
+}

@@ -1,0 +1,288 @@
+import std::mem;
+import std::string;
+
+pub enum LessonMode {
+    Wasm,
+    Native,
+    CompileFail,
+    GpuMsl,
+    GpuPtx,
+}
+
+pub enum LessonKind {
+    Guide,
+    Hero,
+}
+
+pub struct LessonMeta {
+    pub dir_name: string::String,
+    pub dir_path: string::String,
+    pub id: string::String,
+    pub order: i64,
+    pub slug: string::String,
+    pub kind: LessonKind,
+    pub title_en: string::String,
+    pub title_ja: string::String,
+    pub summary_en: string::String,
+    pub summary_ja: string::String,
+    pub mode: LessonMode,
+    pub entry: string::String,
+    pub fail_file: string::String,
+    pub expected_stdout: string::String,
+    pub expected_stdout_contains: string::String,
+    pub expected_stderr_contains: string::String,
+    pub has_expected_stdout: bool,
+    pub has_expected_stdout_contains: bool,
+    pub has_expected_stderr_contains: bool,
+    pub run_tests: bool,
+    pub gpu_arch: string::String,
+    pub wasm_opt: string::String,
+}
+
+pub struct LessonVerified {
+    pub meta: LessonMeta,
+    pub main_source: string::String,
+    pub fail_source: string::String,
+    pub has_fail: bool,
+    pub captured_stdout: string::String,
+    pub captured_stderr: string::String,
+    pub captured_gpu: string::String,
+    pub wasm_raw_bytes: i64,
+    pub wasm_gzip_bytes: i64,
+    pub gpu_lines: i64,
+    pub gpu_bytes: i64,
+}
+
+pub fn mode_label(mode: LessonMode) -> []u8 {
+    return match mode {
+        Wasm => "wasm",
+        Native => "native",
+        CompileFail => "compile-fail",
+        GpuMsl => "gpu-msl",
+        GpuPtx => "gpu-ptx",
+    };
+}
+
+pub fn parse_mode(raw: []u8) -> ?LessonMode {
+    if bytes_eq(raw, "wasm") {
+        return LessonMode::Wasm;
+    }
+    if bytes_eq(raw, "native") {
+        return LessonMode::Native;
+    }
+    if bytes_eq(raw, "compile-fail") {
+        return LessonMode::CompileFail;
+    }
+    if bytes_eq(raw, "gpu-msl") {
+        return LessonMode::GpuMsl;
+    }
+    if bytes_eq(raw, "gpu-ptx") {
+        return LessonMode::GpuPtx;
+    }
+    return null;
+}
+
+pub fn parse_kind(raw: []u8) -> ?LessonKind {
+    if bytes_eq(raw, "guide") {
+        return LessonKind::Guide;
+    }
+    if bytes_eq(raw, "hero") {
+        return LessonKind::Hero;
+    }
+    return null;
+}
+
+fn parse_toml_value(
+    var r: mem::Region,
+    raw: []u8,
+    start: i64,
+    var next_pos: i64
+) -> SiteError!string::String {
+    let n = mem::len(raw);
+    var p = start;
+    while p < n and (raw[p] == ' ' or raw[p] == '\t') {
+        p = p + 1;
+    }
+    if p + 2 < n and raw[p] == '"' and raw[p + 1] == '"' and raw[p + 2] == '"' {
+        p = p + 3;
+        if p < n and raw[p] == '\n' {
+            p = p + 1;
+        }
+        let close = find_sub(raw, p, "\"\"\"");
+        if close < 0 {
+            return SiteError::ManifestInvalid;
+        }
+        let body = unescape_toml(var r, raw[p..close]);
+        var after = close + 3;
+        let nl = find_byte(raw, after, '\n');
+        next_pos = if nl < 0 { n } else { nl + 1 };
+        return move body;
+    }
+    if p < n and raw[p] == '"' {
+        p = p + 1;
+        let val_start = p;
+        var found_end: i64 = -1;
+        while p < n {
+            if raw[p] == '\\' and p + 1 < n {
+                p = p + 2;
+                continue;
+            }
+            if raw[p] == '"' {
+                found_end = p;
+                break;
+            }
+            if raw[p] == '\n' {
+                return SiteError::ManifestInvalid;
+            }
+            p = p + 1;
+        }
+        if found_end < 0 {
+            return SiteError::ManifestInvalid;
+        }
+        let body = unescape_toml(var r, raw[val_start..found_end]);
+        let nl = find_byte(raw, found_end + 1, '\n');
+        next_pos = if nl < 0 { n } else { nl + 1 };
+        return move body;
+    }
+    let nl = find_byte(raw, p, '\n');
+    let line_end = if nl < 0 { n } else { nl };
+    next_pos = if nl < 0 { n } else { nl + 1 };
+    let val = trim(raw[p..line_end]);
+    return string::from_bytes(var r, val);
+}
+
+pub fn parse_meta_toml(
+    var r: mem::Region,
+    dir_name: []u8,
+    dir_path: []u8,
+    raw_in: []u8
+) -> SiteError!LessonMeta {
+    let cleaned = strip_cr(var r, raw_in);
+    let raw = cleaned.as_bytes();
+    let n = mem::len(raw);
+
+    var id = string::new(var r);
+    var order: i64 = -1;
+    var slug = string::new(var r);
+    var kind = LessonKind::Guide;
+    var title_en = string::new(var r);
+    var title_ja = string::new(var r);
+    var summary_en = string::new(var r);
+    var summary_ja = string::new(var r);
+    var mode = LessonMode::Wasm;
+    var has_mode = false;
+    var entry = string::from_bytes(var r, "main.kizu");
+    var fail_file = string::from_bytes(var r, "fail.kizu");
+    var expected_stdout = string::new(var r);
+    var expected_stdout_contains = string::new(var r);
+    var expected_stderr_contains = string::new(var r);
+    var has_expected_stdout = false;
+    var has_expected_stdout_contains = false;
+    var has_expected_stderr_contains = false;
+    var run_tests = false;
+    var gpu_arch = string::new(var r);
+    var wasm_opt = string::from_bytes(var r, "speed");
+
+    var pos: i64 = 0;
+    while pos < n {
+        let nl = find_byte(raw, pos, '\n');
+        let line_end = if nl < 0 { n } else { nl };
+        let line = trim(raw[pos..line_end]);
+        if mem::len(line) == 0 or line[0] == '#' {
+            pos = if nl < 0 { n } else { nl + 1 };
+            continue;
+        }
+        let eq = find_byte(raw, pos, '=');
+        if eq < 0 or eq >= line_end {
+            return SiteError::ManifestInvalid;
+        }
+        let key = trim(raw[pos..eq]);
+        var next_pos: i64 = 0;
+        let val_str = try parse_toml_value(var r, raw, eq + 1, var next_pos);
+        let val = val_str.as_bytes();
+        pos = next_pos;
+
+        if bytes_eq(key, "id") {
+            id = string::from_bytes(var r, val);
+        } else if bytes_eq(key, "order") {
+            if parse_i64(val) |parsed| {
+                order = parsed;
+            } else {
+                return SiteError::ManifestInvalid;
+            }
+        } else if bytes_eq(key, "slug") {
+            slug = string::from_bytes(var r, val);
+        } else if bytes_eq(key, "kind") {
+            if parse_kind(val) |parsed| {
+                kind = parsed;
+            } else {
+                return SiteError::ManifestInvalid;
+            }
+        } else if bytes_eq(key, "title_en") {
+            title_en = string::from_bytes(var r, val);
+        } else if bytes_eq(key, "title_ja") {
+            title_ja = string::from_bytes(var r, val);
+        } else if bytes_eq(key, "summary_en") {
+            summary_en = string::from_bytes(var r, val);
+        } else if bytes_eq(key, "summary_ja") {
+            summary_ja = string::from_bytes(var r, val);
+        } else if bytes_eq(key, "mode") {
+            if parse_mode(val) |parsed| {
+                mode = parsed;
+                has_mode = true;
+            } else {
+                return SiteError::ManifestInvalid;
+            }
+        } else if bytes_eq(key, "entry") {
+            entry = string::from_bytes(var r, val);
+        } else if bytes_eq(key, "fail_file") {
+            fail_file = string::from_bytes(var r, val);
+        } else if bytes_eq(key, "expected_stdout") {
+            expected_stdout = string::from_bytes(var r, val);
+            has_expected_stdout = true;
+        } else if bytes_eq(key, "expected_stdout_contains") {
+            expected_stdout_contains = string::from_bytes(var r, val);
+            has_expected_stdout_contains = true;
+        } else if bytes_eq(key, "expected_stderr_contains") {
+            expected_stderr_contains = string::from_bytes(var r, val);
+            has_expected_stderr_contains = true;
+        } else if bytes_eq(key, "run_tests") {
+            run_tests = bytes_eq(val, "true");
+        } else if bytes_eq(key, "gpu_arch") {
+            gpu_arch = string::from_bytes(var r, val);
+        } else if bytes_eq(key, "wasm_opt") {
+            wasm_opt = string::from_bytes(var r, val);
+        } else {
+            return SiteError::ManifestInvalid;
+        }
+    }
+
+    if id.len() == 0 or order < 0 or slug.len() == 0 or title_en.len() == 0 or title_ja.len() == 0 or !has_mode {
+        return SiteError::ManifestInvalid;
+    }
+
+    return LessonMeta {
+        dir_name: string::from_bytes(var r, dir_name),
+        dir_path: string::from_bytes(var r, dir_path),
+        id: move id,
+        order: order,
+        slug: move slug,
+        kind: kind,
+        title_en: move title_en,
+        title_ja: move title_ja,
+        summary_en: move summary_en,
+        summary_ja: move summary_ja,
+        mode: mode,
+        entry: move entry,
+        fail_file: move fail_file,
+        expected_stdout: move expected_stdout,
+        expected_stdout_contains: move expected_stdout_contains,
+        expected_stderr_contains: move expected_stderr_contains,
+        has_expected_stdout: has_expected_stdout,
+        has_expected_stdout_contains: has_expected_stdout_contains,
+        has_expected_stderr_contains: has_expected_stderr_contains,
+        run_tests: run_tests,
+        gpu_arch: move gpu_arch,
+        wasm_opt: move wasm_opt,
+    };
+}

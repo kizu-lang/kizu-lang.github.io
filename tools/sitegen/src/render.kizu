@@ -1,0 +1,838 @@
+import std::array;
+import std::fmt;
+import std::fs;
+import std::mem;
+import std::string;
+
+pub const SITE_ORIGIN: []u8 = "https://kizu-lang.github.io";
+
+const BENCH_URL: []u8 = "https://kizu-lang.github.io/bench/";
+const REPO_URL: []u8 = "https://github.com/kizu-lang/kizu";
+const SITEMAP_NS: []u8 = "http://www.sitemaps.org/schemas/sitemap/0.9";
+
+pub struct PageMeta {
+    pub lang: string::String,
+    pub path: string::String,
+    pub alt_lang: string::String,
+    pub alt_path: string::String,
+    pub title: string::String,
+    pub description: string::String,
+    pub body_class: string::String,
+    pub active_nav: string::String,
+    pub sidebar_html: string::String,
+    pub content_html: string::String,
+}
+
+fn write_page_file(io: Io, var r: mem::Region, dist_dir: []u8, route: []u8, html: []u8) -> SiteError!void {
+    try check_no_local_paths(route, html);
+    var rel = string::from_bytes(var r, dist_dir);
+    if !bytes_eq(route, "/") {
+        rel.append_bytes(var r, route);
+    }
+    fs::create_dir_all(io, rel.as_bytes()) catch return SiteError::IoFailed;
+    let file_path = join_path(var r, rel.as_bytes(), "index.html");
+    fs::write_file(io, file_path.as_bytes(), html) catch return SiteError::IoFailed;
+    return;
+}
+
+fn nav_link_attr(active: []u8, key: []u8) -> []u8 {
+    if bytes_eq(active, key) {
+        return " class=\"is-active\" aria-current=\"page\"";
+    }
+    return "";
+}
+
+pub fn apply_layout(
+    var r: mem::Region,
+    template: []u8,
+    page: PageMeta
+) -> string::String {
+    let is_ja = bytes_eq(page.lang.as_bytes(), "ja");
+    let canonical = string::from_bytes(var r, SITE_ORIGIN);
+    var canon_full = string::from_bytes(var r, canonical.as_bytes());
+    canon_full.append_bytes(var r, page.path.as_bytes());
+
+    var alt_full = string::from_bytes(var r, SITE_ORIGIN);
+    alt_full.append_bytes(var r, page.alt_path.as_bytes());
+
+    var og_image = string::from_bytes(var r, SITE_ORIGIN);
+    og_image.append_bytes(var r, "/assets/og.png");
+
+    let home_href = if is_ja { "/ja/" } else { "/" };
+    let guide_href = if is_ja { "/ja/guide/" } else { "/guide/" };
+    let principles_href = if is_ja { "/ja/principles/" } else { "/principles/" };
+    let install_href = if is_ja { "/ja/install/" } else { "/install/" };
+
+    let guide_label = if is_ja { "ガイド" } else { "Guide" };
+    let principles_label = if is_ja { "設計原理" } else { "Principles" };
+    let install_label = if is_ja { "導入" } else { "Install" };
+    let menu_label = if is_ja { "目次" } else { "Chapters" };
+
+    let p_path = page.path.as_bytes();
+    let p_alt = page.alt_path.as_bytes();
+    let en_href = if is_ja { p_alt } else { p_path };
+    let ja_href = if is_ja { p_path } else { p_alt };
+
+    let active_nav = page.active_nav.as_bytes();
+    var nav_html = string::new(var r);
+    nav_html.append_bytes(var r, "<a href=\"");
+    nav_html.append_bytes(var r, guide_href);
+    nav_html.append_bytes(var r, "\"");
+    nav_html.append_bytes(var r, nav_link_attr(active_nav, "guide"));
+    nav_html.append_bytes(var r, ">");
+    nav_html.append_bytes(var r, guide_label);
+    nav_html.append_bytes(var r, "</a>");
+
+    nav_html.append_bytes(var r, "<a href=\"");
+    nav_html.append_bytes(var r, principles_href);
+    nav_html.append_bytes(var r, "\"");
+    nav_html.append_bytes(var r, nav_link_attr(active_nav, "principles"));
+    nav_html.append_bytes(var r, ">");
+    nav_html.append_bytes(var r, principles_label);
+    nav_html.append_bytes(var r, "</a>");
+
+    nav_html.append_bytes(var r, "<a href=\"");
+    nav_html.append_bytes(var r, install_href);
+    nav_html.append_bytes(var r, "\"");
+    nav_html.append_bytes(var r, nav_link_attr(active_nav, "install"));
+    nav_html.append_bytes(var r, ">");
+    nav_html.append_bytes(var r, install_label);
+    nav_html.append_bytes(var r, "</a>");
+
+    nav_html.append_bytes(var r, "<a href=\"");
+    nav_html.append_bytes(var r, BENCH_URL);
+    nav_html.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">Bench &#8599;</a>");
+    nav_html.append_bytes(var r, "<a href=\"");
+    nav_html.append_bytes(var r, REPO_URL);
+    nav_html.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">GitHub</a>");
+
+    var lang_html = string::new(var r);
+    if is_ja {
+        lang_html.append_bytes(var r, "<a class=\"lang-pill\" href=\"");
+        lang_html.append_bytes(var r, en_href);
+        lang_html.append_bytes(var r, "\" hreflang=\"en\">EN</a><span class=\"lang-pill is-current\" aria-current=\"true\">JA</span>");
+    } else {
+        lang_html.append_bytes(var r, "<span class=\"lang-pill is-current\" aria-current=\"true\">EN</span><a class=\"lang-pill\" href=\"");
+        lang_html.append_bytes(var r, ja_href);
+        lang_html.append_bytes(var r, "\" hreflang=\"ja\">JA</a>");
+    }
+
+    var menu_btn = string::new(var r);
+    if page.sidebar_html.len() > 0 {
+        menu_btn.append_bytes(var r, "<button type=\"button\" class=\"toc-toggle\" data-toc-open aria-expanded=\"false\" aria-controls=\"guide-drawer\">");
+        menu_btn.append_bytes(var r, menu_label);
+        menu_btn.append_bytes(var r, "</button>");
+    }
+
+    var esc_title = string::new(var r);
+    append_html_escaped(var r, var esc_title, page.title.as_bytes());
+    var esc_desc = string::new(var r);
+    append_html_escaped(var r, var esc_desc, page.description.as_bytes());
+
+    var s = string::from_bytes(var r, template);
+    s = replace_all(var r, s.as_bytes(), "{{lang}}", page.lang.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{title}}", esc_title.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{description}}", esc_desc.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{canonical}}", canon_full.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{og_image}}", og_image.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{alt_lang}}", page.alt_lang.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{alt_href}}", alt_full.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{home_href}}", home_href);
+    s = replace_all(var r, s.as_bytes(), "{{nav_links}}", nav_html.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{lang_switch}}", lang_html.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{menu_button}}", menu_btn.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{body_class}}", page.body_class.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{sidebar}}", page.sidebar_html.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{content}}", page.content_html.as_bytes());
+    return move s;
+}
+
+fn is_guide_lesson(item: LessonVerified) -> bool {
+    return match item.meta.kind {
+        Guide => true,
+        Hero => false,
+    };
+}
+
+fn render_guide_sidebar(
+    var r: mem::Region,
+    lessons: array::Array<LessonVerified>,
+    current_slug: []u8,
+    is_ja: bool
+) -> string::String {
+    var out = string::new(var r);
+    let heading = if is_ja { "Kizu ガイド" } else { "The Kizu Guide" };
+    let close_label = if is_ja { "閉じる" } else { "Close" };
+    let prefix = if is_ja { "/ja/guide/" } else { "/guide/" };
+
+    out.append_bytes(var r, "<aside class=\"guide-sidebar\" id=\"guide-drawer\" aria-label=\"");
+    out.append_bytes(var r, heading);
+    out.append_bytes(var r, "\">");
+    out.append_bytes(var r, "<div class=\"sidebar-head\"><a class=\"sidebar-title\" href=\"");
+    out.append_bytes(var r, prefix);
+    out.append_bytes(var r, "\">");
+    out.append_bytes(var r, heading);
+    out.append_bytes(var r, "</a><button type=\"button\" class=\"mini-btn sidebar-close\" data-toc-close>");
+    out.append_bytes(var r, close_label);
+    out.append_bytes(var r, "</button></div><nav class=\"toc-list\">");
+
+    var i: i64 = 0;
+    while lessons.at(i) |item| {
+        if is_guide_lesson(item) {
+            let active = bytes_eq(item.meta.slug.as_bytes(), current_slug);
+            let t_en = item.meta.title_en.as_bytes();
+            let t_ja = item.meta.title_ja.as_bytes();
+            let title = if is_ja { t_ja } else { t_en };
+            out.append_bytes(var r, "<a class=\"toc-item");
+            if active {
+                out.append_bytes(var r, " is-active");
+            }
+            out.append_bytes(var r, "\" href=\"");
+            out.append_bytes(var r, prefix);
+            append_html_escaped(var r, var out, item.meta.slug.as_bytes());
+            out.append_bytes(var r, "/\"");
+            if active {
+                out.append_bytes(var r, " aria-current=\"page\"");
+            }
+            out.append_bytes(var r, "><span class=\"toc-num\">");
+            append_html_escaped(var r, var out, item.meta.id.as_bytes());
+            out.append_bytes(var r, "</span><span class=\"toc-name\">");
+            append_html_escaped(var r, var out, title);
+            out.append_bytes(var r, "</span></a>");
+        }
+        i = i + 1;
+    }
+
+    out.append_bytes(var r, "</nav></aside><div class=\"drawer-backdrop\" data-toc-backdrop hidden></div>");
+    return move out;
+}
+
+fn render_guide_index_content(
+    var r: mem::Region,
+    lessons: array::Array<LessonVerified>,
+    is_ja: bool
+) -> string::String {
+    var out = string::new(var r);
+    let h1 = if is_ja { "Kizu ガイド" } else { "The Kizu Guide" };
+    let lead = if is_ja {
+        "すべてのコードはビルド時に実コンパイラで検証・実行されます"
+    } else {
+        "Every snippet is formatted, type-checked, and executed by kizu at build time"
+    };
+    let prefix = if is_ja { "/ja/guide/" } else { "/guide/" };
+
+    out.append_bytes(var r, "<div class=\"page-head\"><h1>");
+    out.append_bytes(var r, h1);
+    out.append_bytes(var r, "</h1><p class=\"lead\">");
+    out.append_bytes(var r, lead);
+    out.append_bytes(var r, "</p></div><div class=\"chapter-grid\">");
+
+    var i: i64 = 0;
+    while lessons.at(i) |item| {
+        if is_guide_lesson(item) {
+            let t_en = item.meta.title_en.as_bytes();
+            let t_ja = item.meta.title_ja.as_bytes();
+            let s_en = item.meta.summary_en.as_bytes();
+            let s_ja = item.meta.summary_ja.as_bytes();
+            let title = if is_ja { t_ja } else { t_en };
+            let summary = if is_ja { s_ja } else { s_en };
+            out.append_bytes(var r, "<a class=\"chapter-card\" href=\"");
+            out.append_bytes(var r, prefix);
+            append_html_escaped(var r, var out, item.meta.slug.as_bytes());
+            out.append_bytes(var r, "/\"><div class=\"chapter-card-top\"><span class=\"chapter-num\">");
+            append_html_escaped(var r, var out, item.meta.id.as_bytes());
+            out.append_bytes(var r, "</span><span class=\"pill\">");
+            out.append_bytes(var r, mode_label(item.meta.mode));
+            if item.wasm_raw_bytes > 0 {
+                let sz = format_bytes_size(var r, item.wasm_raw_bytes);
+                out.append_bytes(var r, " · ");
+                out.append_bytes(var r, sz.as_bytes());
+            }
+            out.append_bytes(var r, "</span></div><h2 class=\"chapter-title\">");
+            append_html_escaped(var r, var out, title);
+            out.append_bytes(var r, "</h2><p class=\"chapter-summary\">");
+            append_html_escaped(var r, var out, summary);
+            out.append_bytes(var r, "</p></a>");
+        }
+        i = i + 1;
+    }
+
+    out.append_bytes(var r, "</div>");
+    return move out;
+}
+
+fn copy_dir_files(io: Io, var r: mem::Region, src_dir: []u8, dst_dir: []u8) -> SiteError!void {
+    let exists = fs::exists(io, src_dir) catch false;
+    if !exists {
+        return;
+    }
+    fs::create_dir_all(io, dst_dir) catch return SiteError::IoFailed;
+    let entries = fs::read_dir(io, var r, src_dir) catch return SiteError::IoFailed;
+    var i: i64 = 0;
+    while entries.at(i) |entry| {
+        if !entry.is_dir and !starts_with(entry.name.as_bytes(), ".") {
+            let dst = join_path(var r, dst_dir, entry.name.as_bytes());
+            let _ = fs::copy_file(io, entry.path.as_bytes(), dst.as_bytes()) catch return SiteError::IoFailed;
+        }
+        i = i + 1;
+    }
+    return;
+}
+
+fn write_wasm_manifest(
+    io: Io,
+    var r: mem::Region,
+    dist_dir: []u8,
+    lessons: array::Array<LessonVerified>
+) -> SiteError!void {
+    let wasm_dir = join_path(var r, dist_dir, "wasm");
+    fs::create_dir_all(io, wasm_dir.as_bytes()) catch return SiteError::IoFailed;
+    var out = string::from_bytes(var r, "[\n");
+    var first = true;
+    var i: i64 = 0;
+    while lessons.at(i) |item| {
+        let is_wasm = match item.meta.mode {
+            Wasm => true,
+            Native => false,
+            CompileFail => false,
+            GpuMsl => false,
+            GpuPtx => false,
+        };
+        if is_wasm {
+            if !first {
+                out.append_bytes(var r, ",\n");
+            }
+            first = false;
+            out.append_bytes(var r, "  {\"slug\":\"");
+            append_json_escaped(var r, var out, item.meta.slug.as_bytes());
+            out.append_bytes(var r, "\",\"wasm\":\"wasm/");
+            append_json_escaped(var r, var out, item.meta.slug.as_bytes());
+            out.append_bytes(var r, "/app.wasm\",\"mjs\":\"wasm/");
+            append_json_escaped(var r, var out, item.meta.slug.as_bytes());
+            out.append_bytes(var r, "/app.mjs\",\"raw_bytes\":");
+            fmt::append_i64(var r, var out, item.wasm_raw_bytes);
+            out.append_bytes(var r, ",\"gzip_bytes\":");
+            fmt::append_i64(var r, var out, item.wasm_gzip_bytes);
+            out.append_bytes(var r, ",\"expected_stdout\":\"");
+            append_json_escaped(var r, var out, item.captured_stdout.as_bytes());
+            out.append_bytes(var r, "\",\"exact\":");
+            out.append_bytes(var r, if item.meta.has_expected_stdout_contains and !item.meta.has_expected_stdout { "false" } else { "true" });
+            out.append_bytes(var r, ",\"contains\":\"");
+            append_json_escaped(var r, var out, item.meta.expected_stdout_contains.as_bytes());
+            out.append_bytes(var r, "\"}");
+        }
+        i = i + 1;
+    }
+    out.append_bytes(var r, "\n]\n");
+    let manifest_path = join_path(var r, wasm_dir.as_bytes(), "manifest.json");
+    fs::write_file(io, manifest_path.as_bytes(), out.as_bytes()) catch return SiteError::IoFailed;
+    return;
+}
+
+fn write_sitemap_and_robots(
+    io: Io,
+    var r: mem::Region,
+    dist_dir: []u8,
+    routes: array::Array<string::String>
+) -> SiteError!void {
+    var xml = string::from_bytes(var r, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"");
+    xml.append_bytes(var r, SITEMAP_NS);
+    xml.append_bytes(var r, "\">\n");
+    var i: i64 = 0;
+    while routes.at(i) |route| {
+        xml.append_bytes(var r, "  <url><loc>");
+        xml.append_bytes(var r, SITE_ORIGIN);
+        xml.append_bytes(var r, route.as_bytes());
+        xml.append_bytes(var r, "</loc></url>\n");
+        i = i + 1;
+    }
+    xml.append_bytes(var r, "</urlset>\n");
+    let sm_path = join_path(var r, dist_dir, "sitemap.xml");
+    fs::write_file(io, sm_path.as_bytes(), xml.as_bytes()) catch return SiteError::IoFailed;
+
+    var robots = string::from_bytes(var r, "User-agent: *\nAllow: /\nSitemap: ");
+    robots.append_bytes(var r, SITE_ORIGIN);
+    robots.append_bytes(var r, "/sitemap.xml\n");
+    let rb_path = join_path(var r, dist_dir, "robots.txt");
+    fs::write_file(io, rb_path.as_bytes(), robots.as_bytes()) catch return SiteError::IoFailed;
+
+    let nj_path = join_path(var r, dist_dir, ".nojekyll");
+    fs::write_file(io, nj_path.as_bytes(), "") catch return SiteError::IoFailed;
+    return;
+}
+
+fn route_in_list(routes: array::Array<string::String>, target: []u8) -> bool {
+    var i: i64 = 0;
+    while routes.at(i) |r| {
+        if bytes_eq(r.as_bytes(), target) {
+            return true;
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+pub fn check_en_ja_parity(var r: mem::Region, routes: array::Array<string::String>) -> SiteError!void {
+    var i: i64 = 0;
+    while routes.at(i) |route| {
+        let b = route.as_bytes();
+        if starts_with(b, "/ja/") {
+            let en = if bytes_eq(b, "/ja/") { "/" } else { b[3..mem::len(b)] };
+            if !route_in_list(routes, en) {
+                print("JA route missing EN counterpart:");
+                print(b);
+                return SiteError::ParityFailed;
+            }
+        } else {
+            var ja = string::from_bytes(var r, "/ja");
+            ja.append_bytes(var r, b);
+            if !route_in_list(routes, ja.as_bytes()) {
+                print("EN route missing JA counterpart:");
+                print(b);
+                return SiteError::ParityFailed;
+            }
+        }
+        i = i + 1;
+    }
+    return;
+}
+
+fn check_local_target(io: Io, var r: mem::Region, dist_dir: []u8, href: []u8) -> bool {
+    if !starts_with(href, "/") {
+        return true;
+    }
+    var end = mem::len(href);
+    let q = find_byte(href, 0, '?');
+    if q >= 0 and q < end {
+        end = q;
+    }
+    let h = find_byte(href, 0, '#');
+    if h >= 0 and h < end {
+        end = h;
+    }
+    let clean = href[0..end];
+    if bytes_eq(clean, "/") {
+        let p = join_path(var r, dist_dir, "index.html");
+        return fs::exists(io, p.as_bytes()) catch false;
+    }
+    var full = string::from_bytes(var r, dist_dir);
+    full.append_bytes(var r, clean);
+    if ends_with(clean, "/") {
+        full.append_bytes(var r, "index.html");
+        return fs::exists(io, full.as_bytes()) catch false;
+    }
+    if fs::exists(io, full.as_bytes()) catch false {
+        return true;
+    }
+    let as_dir = join_path(var r, full.as_bytes(), "index.html");
+    return fs::exists(io, as_dir.as_bytes()) catch false;
+}
+
+pub fn check_html_links(io: Io, var r: mem::Region, dist_dir: []u8, route: []u8, html: []u8) -> SiteError!void {
+    let n = mem::len(html);
+    var pos: i64 = 0;
+    while pos < n {
+        let h1 = find_sub(html, pos, "href=\"");
+        let h2 = find_sub(html, pos, "src=\"");
+        let h3 = find_sub(html, pos, "data-wasm-url=\"");
+        var next: i64 = -1;
+        var val_start: i64 = 0;
+        if h1 >= 0 {
+            next = h1;
+            val_start = h1 + 6;
+        }
+        if h2 >= 0 and (next < 0 or h2 < next) {
+            next = h2;
+            val_start = h2 + 5;
+        }
+        if h3 >= 0 and (next < 0 or h3 < next) {
+            next = h3;
+            val_start = h3 + 15;
+        }
+        if next < 0 {
+            break;
+        }
+        let close = find_byte(html, val_start, '"');
+        if close < 0 {
+            break;
+        }
+        let target = html[val_start..close];
+        if starts_with(target, "/") and !starts_with(target, "//") {
+            if !check_local_target(io, var r, dist_dir, target) {
+                print("broken internal link:");
+                print(route);
+                print(target);
+                return SiteError::BrokenLink;
+            }
+        }
+        pos = close + 1;
+    }
+    return;
+}
+
+fn load_page_pair(
+    io: Io,
+    var r: mem::Region,
+    template: []u8,
+    dist_dir: []u8,
+    lessons: array::Array<LessonVerified>,
+    en_md_path: []u8,
+    ja_md_path: []u8,
+    en_route: []u8,
+    ja_route: []u8,
+    en_title: []u8,
+    ja_title: []u8,
+    en_desc: []u8,
+    ja_desc: []u8,
+    body_class: []u8,
+    active_nav: []u8,
+    var routes: array::Array<string::String>,
+    var html_files: array::Array<string::String>,
+    var html_routes: array::Array<string::String>
+) -> SiteError!void {
+    let en_raw = fs::read_file(io, var r, en_md_path, mem::Limit::Bytes(4194304)) catch return SiteError::IoFailed;
+    let ja_raw = fs::read_file(io, var r, ja_md_path, mem::Limit::Bytes(4194304)) catch return SiteError::IoFailed;
+    let en_body = try render_markdown(var r, en_raw.as_bytes(), -1, lessons, false, false);
+    let ja_body = try render_markdown(var r, ja_raw.as_bytes(), -1, lessons, true, false);
+
+    let en_page = PageMeta {
+        lang: string::from_bytes(var r, "en"),
+        path: string::from_bytes(var r, en_route),
+        alt_lang: string::from_bytes(var r, "ja"),
+        alt_path: string::from_bytes(var r, ja_route),
+        title: string::from_bytes(var r, en_title),
+        description: string::from_bytes(var r, en_desc),
+        body_class: string::from_bytes(var r, body_class),
+        active_nav: string::from_bytes(var r, active_nav),
+        sidebar_html: string::new(var r),
+        content_html: move en_body,
+    };
+    let en_html = apply_layout(var r, template, en_page);
+    let ja_page = PageMeta {
+        lang: string::from_bytes(var r, "ja"),
+        path: string::from_bytes(var r, ja_route),
+        alt_lang: string::from_bytes(var r, "en"),
+        alt_path: string::from_bytes(var r, en_route),
+        title: string::from_bytes(var r, ja_title),
+        description: string::from_bytes(var r, ja_desc),
+        body_class: string::from_bytes(var r, body_class),
+        active_nav: string::from_bytes(var r, active_nav),
+        sidebar_html: string::new(var r),
+        content_html: move ja_body,
+    };
+    let ja_html = apply_layout(var r, template, ja_page);
+
+    try write_page_file(io, var r, dist_dir, en_route, en_html.as_bytes());
+    try write_page_file(io, var r, dist_dir, ja_route, ja_html.as_bytes());
+
+    let er = string::from_bytes(var r, en_route);
+    let jr = string::from_bytes(var r, ja_route);
+    routes.push(var r, move er);
+    routes.push(var r, move jr);
+
+    let er2 = string::from_bytes(var r, en_route);
+    let jr2 = string::from_bytes(var r, ja_route);
+    html_routes.push(var r, move er2);
+    html_files.push(var r, move en_html);
+    html_routes.push(var r, move jr2);
+    html_files.push(var r, move ja_html);
+    return;
+}
+
+pub fn build_site(
+    io: Io,
+    var r: mem::Region,
+    dist_dir: []u8,
+    lessons: array::Array<LessonVerified>
+) -> SiteError!void {
+    let template_raw = fs::read_file(io, var r, "web/templates/layout.html", mem::Limit::Bytes(1048576)) catch return SiteError::IoFailed;
+    let template = strip_cr(var r, template_raw.as_bytes());
+
+    let assets_dst = join_path(var r, dist_dir, "assets");
+    try copy_dir_files(io, var r, "web/assets", assets_dst.as_bytes());
+    try copy_dir_files(io, var r, "web/installers", dist_dir);
+    try write_wasm_manifest(io, var r, dist_dir, lessons);
+
+    var routes = array::new<string::String>(var r);
+    var html_routes = array::new<string::String>(var r);
+    var html_files = array::new<string::String>(var r);
+
+    try load_page_pair(
+        io,
+        var r,
+        template.as_bytes(),
+        dist_dir,
+        lessons,
+        "web/pages/home.en.md",
+        "web/pages/home.ja.md",
+        "/",
+        "/ja/",
+        "Kizu — Explicit, Memory-Safe Systems Programming",
+        "Kizu — 明示的でメモリ安全なシステムプログラミング言語",
+        "Self-hosted systems programming language compiling directly to native x86-64/ARM64, WebAssembly, and GPU shaders without LLVM or C.",
+        "LLVM や C を使わずネイティブ x86-64/ARM64・WebAssembly・GPU シェーダへ直接コンパイルするセルフホスト型システムプログラミング言語。",
+        "page-home",
+        "home",
+        var routes,
+        var html_files,
+        var html_routes
+    );
+
+    try load_page_pair(
+        io,
+        var r,
+        template.as_bytes(),
+        dist_dir,
+        lessons,
+        "web/pages/principles.en.md",
+        "web/pages/principles.ja.md",
+        "/principles/",
+        "/ja/principles/",
+        "Design Principles — Kizu",
+        "設計原理 — Kizu",
+        "The seven engineering principles that shape Kizu's ownership model, regions, error handling, and direct compiler architecture.",
+        "Kizu の所有権モデル・Region・エラー処理・直接コンパイラ設計を規定する 7 つの設計原理。",
+        "page-doc",
+        "principles",
+        var routes,
+        var html_files,
+        var html_routes
+    );
+
+    try load_page_pair(
+        io,
+        var r,
+        template.as_bytes(),
+        dist_dir,
+        lessons,
+        "web/pages/install.en.md",
+        "web/pages/install.ja.md",
+        "/install/",
+        "/ja/install/",
+        "Install Kizu — Kizu",
+        "Kizu の導入 — Kizu",
+        "Install the standalone Kizu toolchain binary with built-in compiler, formatter, linter, test runner, and LSP.",
+        "コンパイラ・フォーマッタ・リンタ・テストランナー・LSP を内蔵した単一バイナリの Kizu ツールチェインを導入する手順。",
+        "page-doc",
+        "install",
+        var routes,
+        var html_files,
+        var html_routes
+    );
+
+    let guide_en_body = render_guide_index_content(var r, lessons, false);
+    let guide_ja_body = render_guide_index_content(var r, lessons, true);
+    let guide_en_sb = render_guide_sidebar(var r, lessons, "", false);
+    let guide_ja_sb = render_guide_sidebar(var r, lessons, "", true);
+
+    let guide_en_page = PageMeta {
+        lang: string::from_bytes(var r, "en"),
+        path: string::from_bytes(var r, "/guide/"),
+        alt_lang: string::from_bytes(var r, "ja"),
+        alt_path: string::from_bytes(var r, "/ja/guide/"),
+        title: string::from_bytes(var r, "The Kizu Guide — Kizu"),
+        description: string::from_bytes(var r, "Step-by-step Kizu programming guide with compiler-verified examples and live WebAssembly demos."),
+        body_class: string::from_bytes(var r, "page-guide"),
+        active_nav: string::from_bytes(var r, "guide"),
+        sidebar_html: move guide_en_sb,
+        content_html: move guide_en_body,
+    };
+    let guide_en_html = apply_layout(var r, template.as_bytes(), guide_en_page);
+    let guide_ja_page = PageMeta {
+        lang: string::from_bytes(var r, "ja"),
+        path: string::from_bytes(var r, "/ja/guide/"),
+        alt_lang: string::from_bytes(var r, "en"),
+        alt_path: string::from_bytes(var r, "/guide/"),
+        title: string::from_bytes(var r, "Kizu ガイド — Kizu"),
+        description: string::from_bytes(var r, "実コンパイラで全例検証済みの段階的 Kizu ガイドとブラウザ Wasm ライブ実行デモ。"),
+        body_class: string::from_bytes(var r, "page-guide"),
+        active_nav: string::from_bytes(var r, "guide"),
+        sidebar_html: move guide_ja_sb,
+        content_html: move guide_ja_body,
+    };
+    let guide_ja_html = apply_layout(var r, template.as_bytes(), guide_ja_page);
+    try write_page_file(io, var r, dist_dir, "/guide/", guide_en_html.as_bytes());
+    try write_page_file(io, var r, dist_dir, "/ja/guide/", guide_ja_html.as_bytes());
+    let gr_en = string::from_bytes(var r, "/guide/");
+    let gr_ja = string::from_bytes(var r, "/ja/guide/");
+    routes.push(var r, move gr_en);
+    routes.push(var r, move gr_ja);
+    let gr_en2 = string::from_bytes(var r, "/guide/");
+    let gr_ja2 = string::from_bytes(var r, "/ja/guide/");
+    html_routes.push(var r, move gr_en2);
+    html_files.push(var r, move guide_en_html);
+    html_routes.push(var r, move gr_ja2);
+    html_files.push(var r, move guide_ja_html);
+
+    var guide_indices = array::new<i64>(var r);
+    var idx: i64 = 0;
+    while lessons.at(idx) |item| {
+        if is_guide_lesson(item) {
+            guide_indices.push(var r, idx);
+        }
+        idx = idx + 1;
+    }
+
+    var gi: i64 = 0;
+    while guide_indices.get(gi) |lesson_idx| {
+        if lessons.at(lesson_idx) |lesson| {
+            let en_md_path = join_path(var r, lesson.meta.dir_path.as_bytes(), "en.md");
+            let ja_md_path = join_path(var r, lesson.meta.dir_path.as_bytes(), "ja.md");
+            let en_md = fs::read_file(io, var r, en_md_path.as_bytes(), mem::Limit::Bytes(4194304)) catch return SiteError::IoFailed;
+            let ja_md = fs::read_file(io, var r, ja_md_path.as_bytes(), mem::Limit::Bytes(4194304)) catch return SiteError::IoFailed;
+
+            let en_dirs = extract_directives(var r, en_md.as_bytes());
+            let ja_dirs = extract_directives(var r, ja_md.as_bytes());
+            try check_directive_parity(lesson.meta.slug.as_bytes(), en_dirs, ja_dirs);
+
+            var en_route = string::from_bytes(var r, "/guide/");
+            en_route.append_bytes(var r, lesson.meta.slug.as_bytes());
+            en_route.append_byte(var r, '/');
+
+            var ja_route = string::from_bytes(var r, "/ja/guide/");
+            ja_route.append_bytes(var r, lesson.meta.slug.as_bytes());
+            ja_route.append_byte(var r, '/');
+
+            let en_rendered = try render_markdown(var r, en_md.as_bytes(), lesson_idx, lessons, false, true);
+            let ja_rendered = try render_markdown(var r, ja_md.as_bytes(), lesson_idx, lessons, true, true);
+
+            var en_article = string::new(var r);
+            en_article.append_bytes(var r, "<div class=\"lesson-kicker\">Chapter ");
+            append_html_escaped(var r, var en_article, lesson.meta.id.as_bytes());
+            en_article.append_bytes(var r, "</div><h1>");
+            append_html_escaped(var r, var en_article, lesson.meta.title_en.as_bytes());
+            en_article.append_bytes(var r, "</h1><p class=\"lead\">");
+            append_html_escaped(var r, var en_article, lesson.meta.summary_en.as_bytes());
+            en_article.append_bytes(var r, "</p><div class=\"prose\">");
+            en_article.append_bytes(var r, en_rendered.as_bytes());
+            en_article.append_bytes(var r, "</div>");
+
+            var ja_article = string::new(var r);
+            ja_article.append_bytes(var r, "<div class=\"lesson-kicker\">第 ");
+            append_html_escaped(var r, var ja_article, lesson.meta.id.as_bytes());
+            ja_article.append_bytes(var r, " 章</div><h1>");
+            append_html_escaped(var r, var ja_article, lesson.meta.title_ja.as_bytes());
+            ja_article.append_bytes(var r, "</h1><p class=\"lead\">");
+            append_html_escaped(var r, var ja_article, lesson.meta.summary_ja.as_bytes());
+            ja_article.append_bytes(var r, "</p><div class=\"prose\">");
+            ja_article.append_bytes(var r, ja_rendered.as_bytes());
+            ja_article.append_bytes(var r, "</div>");
+
+            en_article.append_bytes(var r, "<nav class=\"pager\" aria-label=\"Chapter navigation\">");
+            ja_article.append_bytes(var r, "<nav class=\"pager\" aria-label=\"章ナビゲーション\">");
+            if gi > 0 {
+                if guide_indices.get(gi - 1) |prev_idx| {
+                    if lessons.at(prev_idx) |prev_l| {
+                        en_article.append_bytes(var r, "<a class=\"pager-link\" href=\"/guide/");
+                        append_html_escaped(var r, var en_article, prev_l.meta.slug.as_bytes());
+                        en_article.append_bytes(var r, "/\">&larr; ");
+                        append_html_escaped(var r, var en_article, prev_l.meta.title_en.as_bytes());
+                        en_article.append_bytes(var r, "</a>");
+
+                        ja_article.append_bytes(var r, "<a class=\"pager-link\" href=\"/ja/guide/");
+                        append_html_escaped(var r, var ja_article, prev_l.meta.slug.as_bytes());
+                        ja_article.append_bytes(var r, "/\">&larr; ");
+                        append_html_escaped(var r, var ja_article, prev_l.meta.title_ja.as_bytes());
+                        ja_article.append_bytes(var r, "</a>");
+                    }
+                }
+            } else {
+                en_article.append_bytes(var r, "<a class=\"pager-link\" href=\"/guide/\">&larr; All chapters</a>");
+                ja_article.append_bytes(var r, "<a class=\"pager-link\" href=\"/ja/guide/\">&larr; 章一覧</a>");
+            }
+            if gi + 1 < guide_indices.len() {
+                if guide_indices.get(gi + 1) |next_idx| {
+                    if lessons.at(next_idx) |next_l| {
+                        en_article.append_bytes(var r, "<a class=\"pager-link pager-next\" href=\"/guide/");
+                        append_html_escaped(var r, var en_article, next_l.meta.slug.as_bytes());
+                        en_article.append_bytes(var r, "/\">");
+                        append_html_escaped(var r, var en_article, next_l.meta.title_en.as_bytes());
+                        en_article.append_bytes(var r, " &rarr;</a>");
+
+                        ja_article.append_bytes(var r, "<a class=\"pager-link pager-next\" href=\"/ja/guide/");
+                        append_html_escaped(var r, var ja_article, next_l.meta.slug.as_bytes());
+                        ja_article.append_bytes(var r, "/\">");
+                        append_html_escaped(var r, var ja_article, next_l.meta.title_ja.as_bytes());
+                        ja_article.append_bytes(var r, " &rarr;</a>");
+                    }
+                }
+            }
+            en_article.append_bytes(var r, "</nav>");
+            ja_article.append_bytes(var r, "</nav>");
+
+            let en_sb = render_guide_sidebar(var r, lessons, lesson.meta.slug.as_bytes(), false);
+            let ja_sb = render_guide_sidebar(var r, lessons, lesson.meta.slug.as_bytes(), true);
+
+            var en_title = string::from_bytes(var r, lesson.meta.title_en.as_bytes());
+            en_title.append_bytes(var r, " — Kizu Guide");
+            var ja_title = string::from_bytes(var r, lesson.meta.title_ja.as_bytes());
+            ja_title.append_bytes(var r, " — Kizu ガイド");
+
+            let en_page = PageMeta {
+                lang: string::from_bytes(var r, "en"),
+                path: string::from_bytes(var r, en_route.as_bytes()),
+                alt_lang: string::from_bytes(var r, "ja"),
+                alt_path: string::from_bytes(var r, ja_route.as_bytes()),
+                title: move en_title,
+                description: string::from_bytes(var r, lesson.meta.summary_en.as_bytes()),
+                body_class: string::from_bytes(var r, "page-guide"),
+                active_nav: string::from_bytes(var r, "guide"),
+                sidebar_html: move en_sb,
+                content_html: move en_article,
+            };
+            let en_html = apply_layout(var r, template.as_bytes(), en_page);
+            let ja_page = PageMeta {
+                lang: string::from_bytes(var r, "ja"),
+                path: string::from_bytes(var r, ja_route.as_bytes()),
+                alt_lang: string::from_bytes(var r, "en"),
+                alt_path: string::from_bytes(var r, en_route.as_bytes()),
+                title: move ja_title,
+                description: string::from_bytes(var r, lesson.meta.summary_ja.as_bytes()),
+                body_class: string::from_bytes(var r, "page-guide"),
+                active_nav: string::from_bytes(var r, "guide"),
+                sidebar_html: move ja_sb,
+                content_html: move ja_article,
+            };
+            let ja_html = apply_layout(var r, template.as_bytes(), ja_page);
+
+            try write_page_file(io, var r, dist_dir, en_route.as_bytes(), en_html.as_bytes());
+            try write_page_file(io, var r, dist_dir, ja_route.as_bytes(), ja_html.as_bytes());
+
+            let r1 = string::from_bytes(var r, en_route.as_bytes());
+            let r2 = string::from_bytes(var r, ja_route.as_bytes());
+            routes.push(var r, move r1);
+            routes.push(var r, move r2);
+
+            html_routes.push(var r, move en_route);
+            html_files.push(var r, move en_html);
+            html_routes.push(var r, move ja_route);
+            html_files.push(var r, move ja_html);
+        }
+        gi = gi + 1;
+    }
+
+    let bench_guard = join_path(var r, dist_dir, "bench");
+    if fs::exists(io, bench_guard.as_bytes()) catch false {
+        print("dist/bench must never be generated (collides with kizu-lang/bench Pages)");
+        return SiteError::BrokenLink;
+    }
+
+    try write_sitemap_and_robots(io, var r, dist_dir, routes);
+    try check_en_ja_parity(var r, routes);
+
+    var ci: i64 = 0;
+    while html_files.at(ci) |html| {
+        if html_routes.at(ci) |route| {
+            try check_html_links(io, var r, dist_dir, route.as_bytes(), html.as_bytes());
+        }
+        ci = ci + 1;
+    }
+
+    var summary = string::from_bytes(var r, "built ");
+    fmt::append_i64(var r, var summary, routes.len());
+    summary.append_bytes(var r, " pages into ");
+    summary.append_bytes(var r, dist_dir);
+    summary.append_bytes(var r, " (EN/JA parity ok, links ok)");
+    print(summary.as_bytes());
+    return;
+}

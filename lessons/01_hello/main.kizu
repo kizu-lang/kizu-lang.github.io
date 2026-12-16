@@ -1,0 +1,23 @@
+import std::testing;
+
+struct Pair {
+    left: i64,
+    right: i64,
+}
+
+fn sum(pair: Pair) -> i64 {
+    return pair.left + pair.right;
+}
+
+fn main() {
+    let pair = Pair { left: 21, right: 21 };
+    let total = sum(pair);
+    print("hello, kizu");
+    print("21 + 21 = 42");
+    testing::expect(total == 42);
+}
+
+test "sum adds both fields" {
+    let pair = Pair { left: 20, right: 22 };
+    testing::expect(sum(pair) == 42);
+}

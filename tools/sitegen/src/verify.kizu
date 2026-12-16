@@ -1,0 +1,426 @@
+import std::array;
+import std::compress;
+import std::fmt;
+import std::fs;
+import std::mem;
+import std::process;
+import std::string;
+
+pub fn run_kizu_cmd(
+    io: Io,
+    var r: mem::Region,
+    args: array::Array<string::String>
+) -> SiteError!process::CommandOutput {
+    let alloc = mem::page_allocator();
+    var cmd = process::command(alloc, "kizu") catch return SiteError::IoFailed;
+    defer cmd.deinit(alloc);
+    var i: i64 = 0;
+    while args.at(i) |arg| {
+        cmd.arg(alloc, arg.as_bytes()) catch return SiteError::IoFailed;
+        i = i + 1;
+    }
+    cmd.set_stdin(process::Stdio::Null);
+    cmd.set_stdout(process::Stdio::Pipe);
+    cmd.set_stderr(process::Stdio::Pipe);
+    var child = cmd.spawn(io) catch return SiteError::IoFailed;
+    defer child.deinit();
+    let output = child.wait_with_output(io, var r) catch return SiteError::IoFailed;
+    return move output;
+}
+
+fn push_arg(var r: mem::Region, var args: array::Array<string::String>, value: []u8) -> void {
+    let s = string::from_bytes(var r, value);
+    args.push(var r, move s);
+    return;
+}
+
+fn read_text_file(io: Io, var r: mem::Region, path: []u8) -> SiteError!string::String {
+    let raw = fs::read_file(io, var r, path, mem::Limit::Bytes(16777216)) catch return SiteError::IoFailed;
+    return strip_cr(var r, raw.as_bytes());
+}
+
+fn file_exists(io: Io, path: []u8) -> bool {
+    return fs::exists(io, path) catch false;
+}
+
+pub fn check_no_local_paths(label: []u8, text: []u8) -> SiteError!void {
+    if contains(text, "/Users/") or contains(text, "/Volumes/") or contains(text, "file://") {
+        print("path leak detected in:");
+        print(label);
+        return SiteError::PathLeak;
+    }
+    return;
+}
+
+pub fn verify_lesson(
+    io: Io,
+    var r: mem::Region,
+    move meta: LessonMeta,
+    wasm_root: []u8,
+    gpu_root: []u8
+) -> SiteError!LessonVerified {
+    var target_path = string::new(var r);
+    var source_path = string::new(var r);
+    var fail_path = string::new(var r);
+    {
+        let dir_bytes = meta.dir_path.as_bytes();
+        let entry_bytes = meta.entry.as_bytes();
+        let is_pkg = bytes_eq(entry_bytes, ".");
+        target_path = if is_pkg {
+            string::from_bytes(var r, dir_bytes)
+        } else {
+            join_path(var r, dir_bytes, entry_bytes)
+        };
+        source_path = if is_pkg {
+            join_path(var r, dir_bytes, "src/main.kizu")
+        } else {
+            string::from_bytes(var r, target_path.as_bytes())
+        };
+        fail_path = join_path(var r, dir_bytes, meta.fail_file.as_bytes());
+    }
+    let main_source = try read_text_file(io, var r, source_path.as_bytes());
+
+    var fail_source = string::new(var r);
+    var has_fail = false;
+    if meta.fail_file.len() > 0 and file_exists(io, fail_path.as_bytes()) {
+        fail_source = try read_text_file(io, var r, fail_path.as_bytes());
+        has_fail = true;
+    }
+
+    var fmt_args = array::new<string::String>(var r);
+    push_arg(var r, var fmt_args, "fmt");
+    push_arg(var r, var fmt_args, "--check");
+    push_arg(var r, var fmt_args, target_path.as_bytes());
+    let fmt_out = try run_kizu_cmd(io, var r, fmt_args);
+    if fmt_out.status != 0 {
+        print("kizu fmt --check failed:");
+        print(target_path.as_bytes());
+        print(fmt_out.stderr.as_bytes());
+        return SiteError::VerifyFailed;
+    }
+
+    var lint_args = array::new<string::String>(var r);
+    push_arg(var r, var lint_args, "lint");
+    let is_compile_fail = match meta.mode {
+        CompileFail => true,
+        Wasm => false,
+        Native => false,
+        GpuMsl => false,
+        GpuPtx => false,
+    };
+    if is_compile_fail {
+        push_arg(var r, var lint_args, "--comments-only");
+    }
+    push_arg(var r, var lint_args, target_path.as_bytes());
+    let lint_out = try run_kizu_cmd(io, var r, lint_args);
+    if lint_out.status != 0 {
+        print("kizu lint failed:");
+        print(target_path.as_bytes());
+        print(lint_out.stdout.as_bytes());
+        print(lint_out.stderr.as_bytes());
+        return SiteError::VerifyFailed;
+    }
+
+    if has_fail {
+        var ffmt = array::new<string::String>(var r);
+        push_arg(var r, var ffmt, "fmt");
+        push_arg(var r, var ffmt, "--check");
+        push_arg(var r, var ffmt, fail_path.as_bytes());
+        let ffmt_out = try run_kizu_cmd(io, var r, ffmt);
+        if ffmt_out.status != 0 {
+            print("kizu fmt --check failed on fail file:");
+            print(fail_path.as_bytes());
+            return SiteError::VerifyFailed;
+        }
+        var flint = array::new<string::String>(var r);
+        push_arg(var r, var flint, "lint");
+        push_arg(var r, var flint, "--comments-only");
+        push_arg(var r, var flint, fail_path.as_bytes());
+        let flint_out = try run_kizu_cmd(io, var r, flint);
+        if flint_out.status != 0 {
+            print("kizu lint failed on fail file:");
+            print(fail_path.as_bytes());
+            return SiteError::VerifyFailed;
+        }
+    }
+
+    var captured_stdout = string::new(var r);
+    var captured_stderr = string::new(var r);
+    var captured_gpu = string::new(var r);
+    var wasm_raw_bytes: i64 = 0;
+    var wasm_gzip_bytes: i64 = 0;
+    var gpu_lines: i64 = 0;
+    var gpu_bytes: i64 = 0;
+
+    match meta.mode {
+        Wasm => {
+            var chk = array::new<string::String>(var r);
+            push_arg(var r, var chk, "check");
+            push_arg(var r, var chk, "--target");
+            push_arg(var r, var chk, "wasm32-browser");
+            push_arg(var r, var chk, target_path.as_bytes());
+            let chk_out = try run_kizu_cmd(io, var r, chk);
+            if chk_out.status != 0 {
+                print("kizu check --target wasm32-browser failed:");
+                print(target_path.as_bytes());
+                print(chk_out.stderr.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+
+            if meta.run_tests {
+                var tst = array::new<string::String>(var r);
+                push_arg(var r, var tst, "test");
+                push_arg(var r, var tst, target_path.as_bytes());
+                let tst_out = try run_kizu_cmd(io, var r, tst);
+                if tst_out.status != 0 {
+                    print("kizu test failed:");
+                    print(target_path.as_bytes());
+                    print(tst_out.stdout.as_bytes());
+                    print(tst_out.stderr.as_bytes());
+                    return SiteError::VerifyFailed;
+                }
+            }
+
+            var run_args = array::new<string::String>(var r);
+            push_arg(var r, var run_args, "run");
+            push_arg(var r, var run_args, target_path.as_bytes());
+            let run_out = try run_kizu_cmd(io, var r, run_args);
+            if run_out.status != 0 {
+                print("kizu run failed:");
+                print(target_path.as_bytes());
+                print(run_out.stderr.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+            captured_stdout = strip_cr(var r, run_out.stdout.as_bytes());
+            if meta.has_expected_stdout and !bytes_eq(captured_stdout.as_bytes(), meta.expected_stdout.as_bytes()) {
+                print("stdout mismatch for lesson:");
+                print(meta.slug.as_bytes());
+                print("expected:");
+                print(meta.expected_stdout.as_bytes());
+                print("actual:");
+                print(captured_stdout.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+            if meta.has_expected_stdout_contains and !contains(captured_stdout.as_bytes(), meta.expected_stdout_contains.as_bytes()) {
+                print("stdout missing expected substring for lesson:");
+                print(meta.slug.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+
+            let out_dir = join_path(var r, wasm_root, meta.slug.as_bytes());
+            fs::create_dir_all(io, out_dir.as_bytes()) catch return SiteError::IoFailed;
+            var build_args = array::new<string::String>(var r);
+            push_arg(var r, var build_args, "build");
+            push_arg(var r, var build_args, "--target");
+            push_arg(var r, var build_args, "wasm32-browser");
+            {
+                let opt_mode = meta.wasm_opt.as_bytes();
+                if bytes_eq(opt_mode, "speed") {
+                    push_arg(var r, var build_args, "--opt");
+                } else if bytes_eq(opt_mode, "size") {
+                    push_arg(var r, var build_args, "--opt=size");
+                }
+            }
+            push_arg(var r, var build_args, "--emit");
+            push_arg(var r, var build_args, "esm");
+            push_arg(var r, var build_args, "-o");
+            push_arg(var r, var build_args, out_dir.as_bytes());
+            push_arg(var r, var build_args, target_path.as_bytes());
+            let build_out = try run_kizu_cmd(io, var r, build_args);
+            if build_out.status != 0 {
+                print("kizu build wasm32-browser failed:");
+                print(target_path.as_bytes());
+                print(build_out.stderr.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+            let wasm_file = join_path(var r, out_dir.as_bytes(), "app.wasm");
+            let mjs_file = join_path(var r, out_dir.as_bytes(), "app.mjs");
+            if !file_exists(io, wasm_file.as_bytes()) or !file_exists(io, mjs_file.as_bytes()) {
+                print("missing app.wasm or app.mjs in:");
+                print(out_dir.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+            let wasm_bytes = fs::read_file(io, var r, wasm_file.as_bytes(), mem::Limit::Bytes(16777216)) catch return SiteError::IoFailed;
+            wasm_raw_bytes = wasm_bytes.len();
+            let gz = compress::gzip(var r, wasm_bytes.as_bytes());
+            wasm_gzip_bytes = gz.len();
+        },
+        Native => {
+            var chk = array::new<string::String>(var r);
+            push_arg(var r, var chk, "check");
+            push_arg(var r, var chk, target_path.as_bytes());
+            let chk_out = try run_kizu_cmd(io, var r, chk);
+            if chk_out.status != 0 {
+                print("kizu check failed:");
+                print(target_path.as_bytes());
+                print(chk_out.stderr.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+            if meta.run_tests {
+                var tst = array::new<string::String>(var r);
+                push_arg(var r, var tst, "test");
+                push_arg(var r, var tst, target_path.as_bytes());
+                let tst_out = try run_kizu_cmd(io, var r, tst);
+                if tst_out.status != 0 {
+                    print("kizu test failed:");
+                    print(target_path.as_bytes());
+                    return SiteError::VerifyFailed;
+                }
+            }
+            var run_args = array::new<string::String>(var r);
+            push_arg(var r, var run_args, "run");
+            push_arg(var r, var run_args, target_path.as_bytes());
+            let run_out = try run_kizu_cmd(io, var r, run_args);
+            if run_out.status != 0 {
+                print("kizu run failed:");
+                print(target_path.as_bytes());
+                print(run_out.stderr.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+            captured_stdout = strip_cr(var r, run_out.stdout.as_bytes());
+            if meta.has_expected_stdout and !bytes_eq(captured_stdout.as_bytes(), meta.expected_stdout.as_bytes()) {
+                print("native stdout mismatch for lesson:");
+                print(meta.slug.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+            if meta.has_expected_stdout_contains and !contains(captured_stdout.as_bytes(), meta.expected_stdout_contains.as_bytes()) {
+                print("native stdout missing expected substring for lesson:");
+                print(meta.slug.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+        },
+        CompileFail => {
+            var chk = array::new<string::String>(var r);
+            push_arg(var r, var chk, "check");
+            push_arg(var r, var chk, target_path.as_bytes());
+            let chk_out = try run_kizu_cmd(io, var r, chk);
+            if chk_out.status == 0 {
+                print("expected compile-fail to fail, but succeeded:");
+                print(target_path.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+            captured_stderr = strip_cr(var r, chk_out.stderr.as_bytes());
+            if meta.has_expected_stderr_contains and !contains(captured_stderr.as_bytes(), meta.expected_stderr_contains.as_bytes()) {
+                print("compile-fail stderr missing expected diagnostic:");
+                print(meta.expected_stderr_contains.as_bytes());
+                print("actual stderr:");
+                print(captured_stderr.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+        },
+        GpuMsl => {
+            fs::create_dir_all(io, gpu_root) catch return SiteError::IoFailed;
+            var out_name = string::from_bytes(var r, meta.slug.as_bytes());
+            out_name.append_bytes(var r, ".metal");
+            let out_file = join_path(var r, gpu_root, out_name.as_bytes());
+            var build_args = array::new<string::String>(var r);
+            push_arg(var r, var build_args, "build");
+            push_arg(var r, var build_args, "--target");
+            push_arg(var r, var build_args, "metal");
+            push_arg(var r, var build_args, "--opt");
+            push_arg(var r, var build_args, "-o");
+            push_arg(var r, var build_args, out_file.as_bytes());
+            push_arg(var r, var build_args, target_path.as_bytes());
+            let build_out = try run_kizu_cmd(io, var r, build_args);
+            if build_out.status != 0 {
+                print("kizu build --target metal failed:");
+                print(target_path.as_bytes());
+                print(build_out.stderr.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+            captured_gpu = try read_text_file(io, var r, out_file.as_bytes());
+            gpu_bytes = captured_gpu.len();
+            gpu_lines = count_lines(captured_gpu.as_bytes());
+        },
+        GpuPtx => {
+            fs::create_dir_all(io, gpu_root) catch return SiteError::IoFailed;
+            var out_name = string::from_bytes(var r, meta.slug.as_bytes());
+            out_name.append_bytes(var r, ".ptx");
+            let out_file = join_path(var r, gpu_root, out_name.as_bytes());
+            var build_args = array::new<string::String>(var r);
+            push_arg(var r, var build_args, "build");
+            push_arg(var r, var build_args, "--target");
+            push_arg(var r, var build_args, "ptx");
+            push_arg(var r, var build_args, "--opt");
+            if meta.gpu_arch.len() > 0 {
+                push_arg(var r, var build_args, "--gpu-arch");
+                push_arg(var r, var build_args, meta.gpu_arch.as_bytes());
+            }
+            push_arg(var r, var build_args, "-o");
+            push_arg(var r, var build_args, out_file.as_bytes());
+            push_arg(var r, var build_args, target_path.as_bytes());
+            let build_out = try run_kizu_cmd(io, var r, build_args);
+            if build_out.status != 0 {
+                print("kizu build --target ptx failed:");
+                print(target_path.as_bytes());
+                print(build_out.stderr.as_bytes());
+                return SiteError::VerifyFailed;
+            }
+            captured_gpu = try read_text_file(io, var r, out_file.as_bytes());
+            gpu_bytes = captured_gpu.len();
+            gpu_lines = count_lines(captured_gpu.as_bytes());
+        },
+    }
+
+    if has_fail {
+        var fchk = array::new<string::String>(var r);
+        push_arg(var r, var fchk, "check");
+        push_arg(var r, var fchk, fail_path.as_bytes());
+        let fchk_out = try run_kizu_cmd(io, var r, fchk);
+        if fchk_out.status == 0 {
+            print("expected fail.kizu to fail check, but succeeded:");
+            print(fail_path.as_bytes());
+            return SiteError::VerifyFailed;
+        }
+        captured_stderr = strip_cr(var r, fchk_out.stderr.as_bytes());
+        if meta.has_expected_stderr_contains and !contains(captured_stderr.as_bytes(), meta.expected_stderr_contains.as_bytes()) {
+            print("fail.kizu stderr missing expected diagnostic:");
+            print(meta.expected_stderr_contains.as_bytes());
+            print("actual stderr:");
+            print(captured_stderr.as_bytes());
+            return SiteError::VerifyFailed;
+        }
+    }
+
+    try check_no_local_paths(meta.slug.as_bytes(), captured_stderr.as_bytes());
+    try check_no_local_paths(meta.slug.as_bytes(), captured_stdout.as_bytes());
+
+    var log_line = string::from_bytes(var r, "verified ");
+    log_line.append_bytes(var r, meta.id.as_bytes());
+    log_line.append_bytes(var r, " ");
+    log_line.append_bytes(var r, meta.slug.as_bytes());
+    log_line.append_bytes(var r, " [");
+    log_line.append_bytes(var r, mode_label(meta.mode));
+    log_line.append_bytes(var r, "]");
+    if wasm_raw_bytes > 0 {
+        log_line.append_bytes(var r, " wasm=");
+        let raw_h = format_bytes_size(var r, wasm_raw_bytes);
+        let gz_h = format_bytes_size(var r, wasm_gzip_bytes);
+        log_line.append_bytes(var r, raw_h.as_bytes());
+        log_line.append_bytes(var r, " (gzip ");
+        log_line.append_bytes(var r, gz_h.as_bytes());
+        log_line.append_bytes(var r, ")");
+    }
+    if gpu_bytes > 0 {
+        log_line.append_bytes(var r, " gpu=");
+        fmt::append_i64(var r, var log_line, gpu_lines);
+        log_line.append_bytes(var r, " lines / ");
+        let gh = format_bytes_size(var r, gpu_bytes);
+        log_line.append_bytes(var r, gh.as_bytes());
+    }
+    print(log_line.as_bytes());
+
+    return LessonVerified {
+        meta: move meta,
+        main_source: move main_source,
+        fail_source: move fail_source,
+        has_fail: has_fail,
+        captured_stdout: move captured_stdout,
+        captured_stderr: move captured_stderr,
+        captured_gpu: move captured_gpu,
+        wasm_raw_bytes: wasm_raw_bytes,
+        wasm_gzip_bytes: wasm_gzip_bytes,
+        gpu_lines: gpu_lines,
+        gpu_bytes: gpu_bytes,
+    };
+}

@@ -1,0 +1,289 @@
+import std::mem;
+import std::string;
+
+fn is_ident_start(ch: u8) -> bool {
+    return (ch >= 'a' and ch <= 'z') or (ch >= 'A' and ch <= 'Z') or ch == '_';
+}
+
+fn is_ident_part(ch: u8) -> bool {
+    return is_ident_start(ch) or (ch >= '0' and ch <= '9');
+}
+
+fn is_digit(ch: u8) -> bool {
+    return ch >= '0' and ch <= '9';
+}
+
+fn is_hex_digit(ch: u8) -> bool {
+    return is_digit(ch) or (ch >= 'a' and ch <= 'f') or (ch >= 'A' and ch <= 'F') or ch == '_';
+}
+
+fn is_kizu_keyword(word: []u8) -> bool {
+    return bytes_eq(word, "fn")
+        or bytes_eq(word, "import")
+        or bytes_eq(word, "pub")
+        or bytes_eq(word, "let")
+        or bytes_eq(word, "var")
+        or bytes_eq(word, "const")
+        or bytes_eq(word, "return")
+        or bytes_eq(word, "defer")
+        or bytes_eq(word, "errdefer")
+        or bytes_eq(word, "if")
+        or bytes_eq(word, "else")
+        or bytes_eq(word, "while")
+        or bytes_eq(word, "for")
+        or bytes_eq(word, "break")
+        or bytes_eq(word, "continue")
+        or bytes_eq(word, "match")
+        or bytes_eq(word, "struct")
+        or bytes_eq(word, "enum")
+        or bytes_eq(word, "union")
+        or bytes_eq(word, "error")
+        or bytes_eq(word, "type")
+        or bytes_eq(word, "where")
+        or bytes_eq(word, "region")
+        or bytes_eq(word, "resource")
+        or bytes_eq(word, "test")
+        or bytes_eq(word, "true")
+        or bytes_eq(word, "false")
+        or bytes_eq(word, "null")
+        or bytes_eq(word, "and")
+        or bytes_eq(word, "or")
+        or bytes_eq(word, "unsafe")
+        or bytes_eq(word, "extern")
+        or bytes_eq(word, "export")
+        or bytes_eq(word, "comptime")
+        or bytes_eq(word, "try")
+        or bytes_eq(word, "move")
+        or bytes_eq(word, "orelse")
+        or bytes_eq(word, "catch")
+        or bytes_eq(word, "with")
+        or bytes_eq(word, "in");
+}
+
+fn is_kizu_type(word: []u8) -> bool {
+    return bytes_eq(word, "i8")
+        or bytes_eq(word, "i16")
+        or bytes_eq(word, "i32")
+        or bytes_eq(word, "i64")
+        or bytes_eq(word, "u8")
+        or bytes_eq(word, "u16")
+        or bytes_eq(word, "u32")
+        or bytes_eq(word, "u64")
+        or bytes_eq(word, "isize")
+        or bytes_eq(word, "usize")
+        or bytes_eq(word, "f32")
+        or bytes_eq(word, "f64")
+        or bytes_eq(word, "bool")
+        or bytes_eq(word, "void")
+        or bytes_eq(word, "ptr")
+        or bytes_eq(word, "Io")
+        or bytes_eq(word, "Allocator")
+        or bytes_eq(word, "Region")
+        or bytes_eq(word, "BoundedRegion")
+        or bytes_eq(word, "String")
+        or bytes_eq(word, "Array")
+        or bytes_eq(word, "Map");
+}
+
+fn is_kizu_builtin(word: []u8) -> bool {
+    return bytes_eq(word, "print")
+        or bytes_eq(word, "cast")
+        or bytes_eq(word, "panic")
+        or bytes_eq(word, "assert");
+}
+
+fn is_op_char(ch: u8) -> bool {
+    return ch == '=' or ch == '+' or ch == '-' or ch == '*' or ch == '/' or ch == '%'
+        or ch == '!' or ch == '?' or ch == '&' or ch == '|' or ch == '^' or ch == '~'
+        or ch == '<' or ch == '>';
+}
+
+fn append_span(var r: mem::Region, var out: string::String, cls: []u8, text: []u8) -> void {
+    out.append_bytes(var r, "<span class=\"");
+    out.append_bytes(var r, cls);
+    out.append_bytes(var r, "\">");
+    append_html_escaped(var r, var out, text);
+    out.append_bytes(var r, "</span>");
+    return;
+}
+
+pub fn highlight_kizu(var r: mem::Region, source: []u8) -> string::String {
+    var out = string::new(var r);
+    let n = mem::len(source);
+    var i: i64 = 0;
+
+    while i < n {
+        let ch = source[i];
+
+        if ch == '/' and i + 1 < n and source[i + 1] == '/' {
+            let nl = find_byte(source, i, '\n');
+            let end = if nl < 0 { n } else { nl };
+            append_span(var r, var out, "tok-cm", source[i..end]);
+            i = end;
+            continue;
+        }
+
+        if ch == '\\' and i + 1 < n and source[i + 1] == '\\' {
+            let nl = find_byte(source, i, '\n');
+            let end = if nl < 0 { n } else { nl };
+            append_span(var r, var out, "tok-str", source[i..end]);
+            i = end;
+            continue;
+        }
+
+        if ch == 'c' and i + 1 < n and source[i + 1] == '"' {
+            var j = i + 2;
+            while j < n and source[j] != '"' {
+                if source[j] == '\\' and j + 1 < n {
+                    j = j + 2;
+                } else {
+                    j = j + 1;
+                }
+            }
+            if j < n {
+                j = j + 1;
+            }
+            append_span(var r, var out, "tok-str", source[i..j]);
+            i = j;
+            continue;
+        }
+
+        if ch == '"' {
+            var j = i + 1;
+            while j < n and source[j] != '"' {
+                if source[j] == '\\' and j + 1 < n {
+                    j = j + 2;
+                } else {
+                    j = j + 1;
+                }
+            }
+            if j < n {
+                j = j + 1;
+            }
+            append_span(var r, var out, "tok-str", source[i..j]);
+            i = j;
+            continue;
+        }
+
+        if ch == '\'' {
+            var j = i + 1;
+            while j < n and source[j] != '\'' and source[j] != '\n' {
+                if source[j] == '\\' and j + 1 < n {
+                    j = j + 2;
+                } else {
+                    j = j + 1;
+                }
+            }
+            if j < n and source[j] == '\'' {
+                j = j + 1;
+            }
+            append_span(var r, var out, "tok-str", source[i..j]);
+            i = j;
+            continue;
+        }
+
+        if ch == '@' and i + 1 < n and is_ident_start(source[i + 1]) {
+            var j = i + 2;
+            while j < n and is_ident_part(source[j]) {
+                j = j + 1;
+            }
+            append_span(var r, var out, "tok-attr", source[i..j]);
+            i = j;
+            continue;
+        }
+
+        if is_digit(ch) {
+            var j = i + 1;
+            if ch == '0' and j < n and (source[j] == 'x' or source[j] == 'X' or source[j] == 'b' or source[j] == 'B' or source[j] == 'o' or source[j] == 'O') {
+                j = j + 1;
+                while j < n and is_hex_digit(source[j]) {
+                    j = j + 1;
+                }
+            } else {
+                while j < n and (is_digit(source[j]) or source[j] == '_') {
+                    j = j + 1;
+                }
+                if j + 1 < n and source[j] == '.' and is_digit(source[j + 1]) {
+                    j = j + 1;
+                    while j < n and (is_digit(source[j]) or source[j] == '_') {
+                        j = j + 1;
+                    }
+                }
+                if j < n and (source[j] == 'e' or source[j] == 'E') {
+                    j = j + 1;
+                    if j < n and (source[j] == '+' or source[j] == '-') {
+                        j = j + 1;
+                    }
+                    while j < n and is_digit(source[j]) {
+                        j = j + 1;
+                    }
+                }
+            }
+            append_span(var r, var out, "tok-num", source[i..j]);
+            i = j;
+            continue;
+        }
+
+        if is_ident_start(ch) {
+            var j = i + 1;
+            while j < n and is_ident_part(source[j]) {
+                j = j + 1;
+            }
+            let word = source[i..j];
+            if is_kizu_keyword(word) {
+                append_span(var r, var out, "tok-kw", word);
+            } else if is_kizu_type(word) {
+                append_span(var r, var out, "tok-ty", word);
+            } else if is_kizu_builtin(word) {
+                append_span(var r, var out, "tok-bi", word);
+            } else if word[0] >= 'A' and word[0] <= 'Z' {
+                append_span(var r, var out, "tok-ty", word);
+            } else {
+                append_html_escaped(var r, var out, word);
+            }
+            i = j;
+            continue;
+        }
+
+        if ch == ':' and i + 1 < n and source[i + 1] == ':' {
+            append_span(var r, var out, "tok-op", "::");
+            i = i + 2;
+            continue;
+        }
+
+        if ch == '.' and i + 1 < n and source[i + 1] == '.' {
+            if i + 2 < n and (source[i + 2] == '=' or source[i + 2] == '.') {
+                append_span(var r, var out, "tok-op", source[i..i + 3]);
+                i = i + 3;
+            } else {
+                append_span(var r, var out, "tok-op", "..");
+                i = i + 2;
+            }
+            continue;
+        }
+
+        if is_op_char(ch) {
+            if i + 1 < n {
+                let next = source[i + 1];
+                let two = (ch == '-' and next == '>')
+                    or (ch == '=' and (next == '=' or next == '>'))
+                    or (ch == '!' and next == '=')
+                    or (ch == '<' and (next == '=' or next == '<'))
+                    or (ch == '>' and (next == '=' or next == '>'));
+                if two {
+                    append_span(var r, var out, "tok-op", source[i..i + 2]);
+                    i = i + 2;
+                    continue;
+                }
+            }
+            append_span(var r, var out, "tok-op", source[i..i + 1]);
+            i = i + 1;
+            continue;
+        }
+
+        append_html_escaped(var r, var out, source[i..i + 1]);
+        i = i + 1;
+    }
+
+    return move out;
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <link rel="canonical" href="{{canonical}}">
+  <link rel="alternate" hreflang="{{alt_lang}}" href="{{alt_href}}">
+  <meta property="og:title" content="{{title}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="{{canonical}}">
+  <meta property="og:image" content="{{og_image}}">
+  <link rel="icon" href="/assets/kizu-logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body class="{{body_class}}">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        {{menu_button}}
+        <a class="brand" href="{{home_href}}">
+          <img class="brand-logo" src="/assets/kizu-logo.svg" alt="" width="20" height="20">
+          <span class="brand-name">kizu</span>
+        </a>
+      </div>
+      <nav class="topbar-nav" aria-label="Primary">
+        {{nav_links}}
+      </nav>
+      <div class="lang-switch" role="group" aria-label="Language">
+        {{lang_switch}}
+      </div>
+    </div>
+  </header>
+
+  <div class="shell">
+    {{sidebar}}
+    <main class="main">
+      {{content}}
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span class="footer-brand">kizu &middot; Do not create wounds. Do not hide wounds.</span>
+      <span class="footer-links">
+        <a href="https://kizu-lang.github.io/bench/" target="_blank" rel="noopener">Bench</a>
+        <a href="https://github.com/kizu-lang/kizu" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/kizu-lang/kizu/releases" target="_blank" rel="noopener">Releases</a>
+      </span>
+    </div>
+  </footer>
+
+  <script type="module" src="/assets/kizu-runner.js"></script>
+</body>
+</html>

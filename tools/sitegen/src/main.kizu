@@ -1,0 +1,116 @@
+import std::array;
+import std::fs;
+import std::io;
+import std::mem;
+import std::process;
+
+fn load_all_lesson_metas(io: Io, var r: mem::Region, lessons_dir: []u8) -> SiteError!array::Array<LessonMeta> {
+    let entries = fs::read_dir(io, var r, lessons_dir) catch return SiteError::IoFailed;
+    var metas = array::new<LessonMeta>(var r);
+    var i: i64 = 0;
+    while entries.at(i) |entry| {
+        if entry.is_dir and !starts_with(entry.name.as_bytes(), ".") {
+            let meta_path = join_path(var r, entry.path.as_bytes(), "meta.toml");
+            let has_meta = fs::exists(io, meta_path.as_bytes()) catch false;
+            if has_meta {
+                let raw = fs::read_file(io, var r, meta_path.as_bytes(), mem::Limit::Bytes(1048576)) catch return SiteError::IoFailed;
+                let parsed = try parse_meta_toml(
+                    var r,
+                    entry.name.as_bytes(),
+                    entry.path.as_bytes(),
+                    raw.as_bytes()
+                );
+                metas.push(var r, move parsed);
+            }
+        }
+        i = i + 1;
+    }
+
+    let count = metas.len();
+    var a: i64 = 0;
+    while a < count {
+        var b = a + 1;
+        while b < count {
+            var should_swap = false;
+            if metas.at(a) |ma| {
+                if metas.at(b) |mb| {
+                    if mb.order < ma.order {
+                        should_swap = true;
+                    } else if mb.order == ma.order and cmp_bytes(mb.slug.as_bytes(), ma.slug.as_bytes()) < 0 {
+                        should_swap = true;
+                    }
+                }
+            }
+            if should_swap {
+                metas.swap(a, b) catch return SiteError::IoFailed;
+            }
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    return move metas;
+}
+
+fn run_command(io: Io, var r: mem::Region, cmd: []u8) -> SiteError!void {
+    let is_verify = bytes_eq(cmd, "verify");
+    let is_build = bytes_eq(cmd, "build");
+    if !is_verify and !is_build {
+        print("usage: sitegen <verify|build>");
+        return SiteError::InvalidArgs;
+    }
+
+    let metas = try load_all_lesson_metas(io, var r, "lessons");
+    if metas.len() == 0 {
+        print("no lessons found under lessons/");
+        return SiteError::ManifestInvalid;
+    }
+
+    let wasm_root = if is_build { "dist/wasm" } else { "target/sitegen-verify/wasm" };
+    let gpu_root = if is_build { "target/sitegen-build/gpu" } else { "target/sitegen-verify/gpu" };
+
+    var verified = array::new<LessonVerified>(var r);
+    var i: i64 = 0;
+    while i < metas.len() {
+        if metas.at(i) |item| {
+            let meta_path = join_path(var r, item.dir_path.as_bytes(), "meta.toml");
+            let raw = fs::read_file(io, var r, meta_path.as_bytes(), mem::Limit::Bytes(1048576)) catch return SiteError::IoFailed;
+            let fresh_meta = try parse_meta_toml(
+                var r,
+                item.dir_name.as_bytes(),
+                item.dir_path.as_bytes(),
+                raw.as_bytes()
+            );
+            let res = try verify_lesson(io, var r, move fresh_meta, wasm_root, gpu_root);
+            verified.push(var r, move res);
+        }
+        i = i + 1;
+    }
+
+    if is_build {
+        try build_site(io, var r, "dist", verified);
+    }
+    return;
+}
+
+fn main() -> process::ExitStatus {
+    let io = io::blocking();
+    region r(mem::page_backing()) {
+        let args = process::args(var r);
+        var cmd = "build";
+        if args.at(0) |arg| {
+            let arg_bytes = arg.as_bytes();
+            if run_command(io, var r, arg_bytes) {
+                return process::ExitStatus::Success;
+            } else |err| {
+                print(err);
+                return process::ExitStatus::Failure;
+            }
+        }
+        if run_command(io, var r, cmd) {
+            return process::ExitStatus::Success;
+        } else |err| {
+            print(err);
+            return process::ExitStatus::Failure;
+        }
+    }
+}

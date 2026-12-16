@@ -1,0 +1,225 @@
+import std::array;
+import std::mem;
+import std::string;
+import std::testing;
+
+test "parse_meta_toml parses fields and escapes" {
+    region r(mem::page_backing()) {
+        let raw =
+            \\id = "01"
+            \\order = 1
+            \\slug = "hello"
+            \\title_en = "Hello, Kizu"
+            \\title_ja = "はじめての Kizu"
+            \\summary_en = "First program"
+            \\summary_ja = "最初のプログラム"
+            \\mode = "wasm"
+            \\expected_stdout = "hello, kizu\n42\n"
+            \\run_tests = true
+        ;
+        if parse_meta_toml(var r, "01_hello", "lessons/01_hello", raw) |meta| {
+            testing::expect(bytes_eq(meta.id.as_bytes(), "01"));
+            testing::expect(meta.order == 1);
+            testing::expect(bytes_eq(meta.slug.as_bytes(), "hello"));
+            testing::expect(bytes_eq(meta.expected_stdout.as_bytes(), "hello, kizu\n42\n"));
+            testing::expect(meta.run_tests);
+        } else |_| {
+            testing::expect(false);
+        }
+    }
+}
+
+test "parse_meta_toml rejects missing required fields" {
+    region r(mem::page_backing()) {
+        let raw =
+            \\id = "01"
+            \\slug = "incomplete"
+        ;
+        let failed = if parse_meta_toml(var r, "01", "lessons/01", raw) |_| {
+            false
+        } else |_| {
+            true
+        };
+        testing::expect(failed);
+    }
+}
+
+test "highlight_kizu marks keywords types strings numbers and escapes html" {
+    region r(mem::page_backing()) {
+        let src =
+            \\fn add<T>(x: u16) -> bool {
+            \\    let s = "a < b & c";
+            \\    return x == 0x2a;
+            \\}
+        ;
+        let html = highlight_kizu(var r, src);
+        let b = html.as_bytes();
+        testing::expect(contains(b, "<span class=\"tok-kw\">fn</span>"));
+        testing::expect(contains(b, "<span class=\"tok-ty\">u16</span>"));
+        testing::expect(contains(b, "<span class=\"tok-str\">&quot;a &lt; b &amp; c&quot;</span>"));
+        testing::expect(contains(b, "<span class=\"tok-num\">0x2a</span>"));
+        testing::expect(contains(b, "<span class=\"tok-op\">-&gt;</span>"));
+    }
+}
+
+test "render_markdown rejects raw kizu fences when forbidden" {
+    region r(mem::page_backing()) {
+        let md =
+            \\## Example
+            \\
+            \\```kizu
+            \\fn main() {}
+            \\```
+        ;
+        let empty = array::new<LessonVerified>(var r);
+        let rejected = if render_markdown(var r, md, -1, empty, false, true) |_| {
+            false
+        } else |_| {
+            true
+        };
+        testing::expect(rejected);
+    }
+}
+
+test "render_markdown expands code and run directives" {
+    region r(mem::page_backing()) {
+        if parse_meta_toml(
+            var r,
+            "01_hello",
+            "lessons/01_hello",
+            "id = \"01\"\norder = 1\nslug = \"hello\"\ntitle_en = \"Hello\"\ntitle_ja = \"こんにちは\"\nmode = \"wasm\"\n"
+        ) |meta| {
+            let verified = LessonVerified {
+                meta: move meta,
+                main_source: string::from_bytes(var r, "fn main() { print(\"ok\"); }\n"),
+                fail_source: string::new(var r),
+                has_fail: false,
+                captured_stdout: string::from_bytes(var r, "ok\n"),
+                captured_stderr: string::new(var r),
+                captured_gpu: string::new(var r),
+                wasm_raw_bytes: 250,
+                wasm_gzip_bytes: 180,
+                gpu_lines: 0,
+                gpu_bytes: 0,
+            };
+            var all = array::new<LessonVerified>(var r);
+            all.push(var r, move verified);
+            let md =
+                \\## Try it
+                \\
+                \\{{code:main.kizu}}
+                \\
+                \\{{run:main.kizu}}
+            ;
+            if render_markdown(var r, md, 0, all, false, true) |html| {
+                let b = html.as_bytes();
+                testing::expect(contains(b, "<h2 id=\"try-it\">Try it</h2>"));
+                testing::expect(contains(b, "data-wasm-url=\"/wasm/hello/app.mjs\""));
+                testing::expect(contains(b, "250 B .wasm (180 B gz)"));
+                testing::expect(contains(b, "<span class=\"tok-bi\">print</span>"));
+            } else |_| {
+                testing::expect(false);
+            }
+        } else |_| {
+            testing::expect(false);
+        }
+    }
+}
+
+test "directive parity detects mismatch between EN and JA" {
+    region r(mem::page_backing()) {
+        let en = extract_directives(var r, "Text\n{{run:main.kizu}}\n");
+        let ja_ok = extract_directives(var r, "本文\n{{run:main.kizu}}\n");
+        let ja_bad = extract_directives(var r, "本文\n{{code:main.kizu}}\n");
+        let ok = if check_directive_parity("hello", en, ja_ok) { true } else |_| { false };
+        let bad = if check_directive_parity("hello", en, ja_bad) { false } else |_| { true };
+        testing::expect(ok);
+        testing::expect(bad);
+    }
+}
+
+test "en ja route parity check" {
+    region r(mem::page_backing()) {
+        var routes = array::new<string::String>(var r);
+        let a = string::from_bytes(var r, "/");
+        let b = string::from_bytes(var r, "/ja/");
+        let c = string::from_bytes(var r, "/guide/");
+        let d = string::from_bytes(var r, "/ja/guide/");
+        routes.push(var r, move a);
+        routes.push(var r, move b);
+        routes.push(var r, move c);
+        routes.push(var r, move d);
+        let ok = if check_en_ja_parity(var r, routes) { true } else |_| { false };
+        testing::expect(ok);
+
+        let e = string::from_bytes(var r, "/only-en/");
+        routes.push(var r, move e);
+        let bad = if check_en_ja_parity(var r, routes) { false } else |_| { true };
+        testing::expect(bad);
+    }
+}
+
+test "highlight_kizu handles raw strings c strings and attributes" {
+    region r(mem::page_backing()) {
+        let src = "@workgroup_size(64)\nlet p = c\"ok\";\n\\\\raw line\n";
+        let html = highlight_kizu(var r, src);
+        let b = html.as_bytes();
+        testing::expect(contains(b, "<span class=\"tok-attr\">@workgroup_size</span>"));
+        testing::expect(contains(b, "<span class=\"tok-str\">c&quot;ok&quot;</span>"));
+        testing::expect(contains(b, "<span class=\"tok-str\">\\\\raw line</span>"));
+    }
+}
+
+test "render_markdown renders ordered list table and fail panel" {
+    region r(mem::page_backing()) {
+        if parse_meta_toml(
+            var r,
+            "01_hello",
+            "lessons/01_hello",
+            "id = \"01\"\norder = 1\nslug = \"hello\"\ntitle_en = \"Hello\"\ntitle_ja = \"こんにちは\"\nmode = \"wasm\"\n"
+        ) |meta| {
+            let verified = LessonVerified {
+                meta: move meta,
+                main_source: string::from_bytes(var r, "fn main() {}\n"),
+                fail_source: string::from_bytes(var r, "fn main() { let x = 1; x = 2; }\n"),
+                has_fail: true,
+                captured_stdout: string::new(var r),
+                captured_stderr: string::from_bytes(var r, "error: immutable"),
+                captured_gpu: string::new(var r),
+                wasm_raw_bytes: 250,
+                wasm_gzip_bytes: 180,
+                gpu_lines: 0,
+                gpu_bytes: 0,
+            };
+            var all = array::new<LessonVerified>(var r);
+            all.push(var r, move verified);
+            let md =
+                \\1. First item
+                \\2. Second item
+                \\
+                \\| Key | Val |
+                \\| --- | --- |
+                \\| a | b |
+                \\
+                \\{{fail:fail.kizu}}
+            ;
+            if render_markdown(var r, md, 0, all, false, true) |html| {
+                let b = html.as_bytes();
+                testing::expect(contains(b, "<ol>\n<li>First item</li>"));
+                testing::expect(contains(b, "<th>Key</th><th>Val</th>"));
+                testing::expect(contains(b, "error: immutable"));
+            } else |_| {
+                testing::expect(false);
+            }
+        } else |_| {
+            testing::expect(false);
+        }
+    }
+}
+
+test "check_no_local_paths rejects machine paths" {
+    let ok = if check_no_local_paths("page", "hello world") { true } else |_| { false };
+    let bad = if check_no_local_paths("page", "/Users/dev/secret") { false } else |_| { true };
+    testing::expect(ok);
+    testing::expect(bad);
+}

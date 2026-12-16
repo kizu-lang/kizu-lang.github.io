@@ -1,0 +1,822 @@
+import std::array;
+import std::fmt;
+import std::mem;
+import std::string;
+
+pub fn extract_directives(var r: mem::Region, md_in: []u8) -> array::Array<string::String> {
+    let cleaned = strip_cr(var r, md_in);
+    let md = cleaned.as_bytes();
+    var out = array::new<string::String>(var r);
+    let n = mem::len(md);
+    var pos: i64 = 0;
+    while pos < n {
+        let nl = find_byte(md, pos, '\n');
+        let end = if nl < 0 { n } else { nl };
+        let line = trim(md[pos..end]);
+        if starts_with(line, "{{") and ends_with(line, "}}") and mem::len(line) > 4 {
+            let d = string::from_bytes(var r, line);
+            out.push(var r, move d);
+        }
+        pos = if nl < 0 { n } else { nl + 1 };
+    }
+    return move out;
+}
+
+pub fn check_directive_parity(
+    slug: []u8,
+    en_dirs: array::Array<string::String>,
+    ja_dirs: array::Array<string::String>
+) -> SiteError!void {
+    if en_dirs.len() != ja_dirs.len() {
+        print("EN/JA directive count mismatch in lesson:");
+        print(slug);
+        return SiteError::ParityFailed;
+    }
+    var i: i64 = 0;
+    while i < en_dirs.len() {
+        if en_dirs.at(i) |ed| {
+            if ja_dirs.at(i) |jd| {
+                if !bytes_eq(ed.as_bytes(), jd.as_bytes()) {
+                    print("EN/JA directive mismatch in lesson:");
+                    print(slug);
+                    print(ed.as_bytes());
+                    print(jd.as_bytes());
+                    return SiteError::ParityFailed;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return;
+}
+
+fn append_inline_markdown(var r: mem::Region, var out: string::String, text: []u8) -> void {
+    let n = mem::len(text);
+    var i: i64 = 0;
+    while i < n {
+        let ch = text[i];
+        if ch == '`' {
+            let close = find_byte(text, i + 1, '`');
+            if close > i {
+                out.append_bytes(var r, "<code>");
+                append_html_escaped(var r, var out, text[i + 1..close]);
+                out.append_bytes(var r, "</code>");
+                i = close + 1;
+                continue;
+            }
+        }
+        if ch == '*' and i + 1 < n and text[i + 1] == '*' {
+            let close = find_sub(text, i + 2, "**");
+            if close > i + 1 {
+                out.append_bytes(var r, "<strong>");
+                append_inline_markdown(var r, var out, text[i + 2..close]);
+                out.append_bytes(var r, "</strong>");
+                i = close + 2;
+                continue;
+            }
+        }
+        if ch == '[' {
+            let mid = find_sub(text, i + 1, "](");
+            if mid > i {
+                let close = find_byte(text, mid + 2, ')');
+                if close > mid + 1 {
+                    let label = text[i + 1..mid];
+                    let href = text[mid + 2..close];
+                    let is_ext = starts_with(href, "http://") or starts_with(href, "https://");
+                    out.append_bytes(var r, "<a href=\"");
+                    append_html_escaped(var r, var out, href);
+                    if is_ext {
+                        out.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">");
+                    } else {
+                        out.append_bytes(var r, "\">");
+                    }
+                    append_inline_markdown(var r, var out, label);
+                    out.append_bytes(var r, "</a>");
+                    i = close + 1;
+                    continue;
+                }
+            }
+        }
+        append_html_escaped(var r, var out, text[i..i + 1]);
+        i = i + 1;
+    }
+    return;
+}
+
+pub fn render_code_panel(
+    var r: mem::Region,
+    filename: []u8,
+    source: []u8,
+    is_ja: bool
+) -> string::String {
+    var out = string::new(var r);
+    let copy_label = if is_ja { "コピー" } else { "Copy" };
+    let highlighted = highlight_kizu(var r, source);
+    out.append_bytes(var r, "<div class=\"code-panel\">");
+    out.append_bytes(var r, "<div class=\"code-bar\"><span class=\"code-file\">");
+    append_html_escaped(var r, var out, filename);
+    out.append_bytes(var r, "</span><button type=\"button\" class=\"mini-btn\" data-copy-code>");
+    out.append_bytes(var r, copy_label);
+    out.append_bytes(var r, "</button></div>");
+    out.append_bytes(var r, "<pre class=\"code-pre\"><code>");
+    out.append_bytes(var r, highlighted.as_bytes());
+    out.append_bytes(var r, "</code></pre></div>");
+    return move out;
+}
+
+pub fn render_fail_panel(
+    var r: mem::Region,
+    filename: []u8,
+    source: []u8,
+    diagnostic: []u8,
+    is_ja: bool
+) -> string::String {
+    var out = string::new(var r);
+    let diag_title = if is_ja { "コンパイラ診断 (kizu check)" } else { "Compiler diagnostic (kizu check)" };
+    let copy_label = if is_ja { "コピー" } else { "Copy" };
+    let highlighted = highlight_kizu(var r, source);
+    out.append_bytes(var r, "<div class=\"code-panel code-panel-fail\">");
+    out.append_bytes(var r, "<div class=\"code-bar\"><span class=\"code-file\">");
+    append_html_escaped(var r, var out, filename);
+    out.append_bytes(var r, "</span><span class=\"pill pill-err\">compile-fail</span><button type=\"button\" class=\"mini-btn\" data-copy-code>");
+    out.append_bytes(var r, copy_label);
+    out.append_bytes(var r, "</button></div>");
+    out.append_bytes(var r, "<pre class=\"code-pre\"><code>");
+    out.append_bytes(var r, highlighted.as_bytes());
+    out.append_bytes(var r, "</code></pre>");
+    out.append_bytes(var r, "<div class=\"diag-box\"><div class=\"diag-head\">");
+    out.append_bytes(var r, diag_title);
+    out.append_bytes(var r, "</div><pre class=\"diag-pre\">");
+    append_html_escaped(var r, var out, diagnostic);
+    out.append_bytes(var r, "</pre></div></div>");
+    return move out;
+}
+
+pub fn render_run_widget(
+    var r: mem::Region,
+    lesson: LessonVerified,
+    is_ja: bool
+) -> string::String {
+    var out = string::new(var r);
+    let copy_label = if is_ja { "コピー" } else { "Copy" };
+    let run_label = if is_ja { "ブラウザで実行 (Wasm)" } else { "Run in Browser (Wasm)" };
+    let tab_ok = if is_ja { "実行コード" } else { "Working" };
+    let tab_fail = if is_ja { "コンパイル拒否" } else { "Compile Error" };
+    let out_label = if is_ja { "出力" } else { "Output" };
+    let diag_label = if is_ja { "コンパイラ診断 (kizu check)" } else { "Compiler diagnostic (kizu check)" };
+
+    let is_wasm = match lesson.meta.mode {
+        Wasm => true,
+        Native => false,
+        CompileFail => false,
+        GpuMsl => false,
+        GpuPtx => false,
+    };
+    let is_compile_fail = match lesson.meta.mode {
+        CompileFail => true,
+        Wasm => false,
+        Native => false,
+        GpuMsl => false,
+        GpuPtx => false,
+    };
+    let is_gpu = match lesson.meta.mode {
+        GpuMsl => true,
+        GpuPtx => true,
+        Wasm => false,
+        Native => false,
+        CompileFail => false,
+    };
+
+    if is_compile_fail {
+        return render_fail_panel(
+            var r,
+            lesson.meta.entry.as_bytes(),
+            lesson.main_source.as_bytes(),
+            lesson.captured_stderr.as_bytes(),
+            is_ja
+        );
+    }
+
+    out.append_bytes(var r, "<section class=\"kizu-widget\" data-kizu-widget");
+    if is_wasm {
+        out.append_bytes(var r, " data-wasm-url=\"/wasm/");
+        append_html_escaped(var r, var out, lesson.meta.slug.as_bytes());
+        out.append_bytes(var r, "/app.mjs\"");
+    }
+    out.append_bytes(var r, ">");
+
+    out.append_bytes(var r, "<div class=\"widget-bar\"><div class=\"widget-bar-left\">");
+    if lesson.has_fail {
+        out.append_bytes(var r, "<div class=\"seg\" role=\"tablist\">");
+        out.append_bytes(var r, "<button type=\"button\" class=\"seg-btn is-active\" role=\"tab\" aria-selected=\"true\" data-tab-target=\"main\">");
+        out.append_bytes(var r, tab_ok);
+        out.append_bytes(var r, "</button>");
+        out.append_bytes(var r, "<button type=\"button\" class=\"seg-btn\" role=\"tab\" aria-selected=\"false\" data-tab-target=\"fail\">");
+        out.append_bytes(var r, tab_fail);
+        out.append_bytes(var r, "</button></div>");
+    } else {
+        out.append_bytes(var r, "<span class=\"code-file\">");
+        append_html_escaped(var r, var out, lesson.meta.entry.as_bytes());
+        out.append_bytes(var r, "</span>");
+    }
+    if is_wasm and lesson.wasm_raw_bytes > 0 {
+        let raw_h = format_bytes_size(var r, lesson.wasm_raw_bytes);
+        let gz_h = format_bytes_size(var r, lesson.wasm_gzip_bytes);
+        out.append_bytes(var r, "<span class=\"pill pill-wasm\">");
+        out.append_bytes(var r, raw_h.as_bytes());
+        out.append_bytes(var r, " .wasm (");
+        out.append_bytes(var r, gz_h.as_bytes());
+        out.append_bytes(var r, " gz)</span>");
+    } else if is_gpu {
+        let label = match lesson.meta.mode {
+            GpuMsl => "Metal MSL",
+            GpuPtx => "NVIDIA PTX",
+            Wasm => "",
+            Native => "",
+            CompileFail => "",
+        };
+        out.append_bytes(var r, "<span class=\"pill pill-wasm\">");
+        out.append_bytes(var r, label);
+        out.append_bytes(var r, " &middot; ");
+        fmt::append_i64(var r, var out, lesson.gpu_lines);
+        out.append_bytes(var r, " lines</span>");
+    } else {
+        out.append_bytes(var r, "<span class=\"pill\">native</span>");
+    }
+    out.append_bytes(var r, "</div><div class=\"widget-bar-right\">");
+    out.append_bytes(var r, "<button type=\"button\" class=\"mini-btn\" data-copy-code>");
+    out.append_bytes(var r, copy_label);
+    out.append_bytes(var r, "</button>");
+    if is_wasm {
+        out.append_bytes(var r, "<button type=\"button\" class=\"run-btn\" data-run-wasm>");
+        out.append_bytes(var r, run_label);
+        out.append_bytes(var r, "</button>");
+    }
+    out.append_bytes(var r, "</div></div>");
+
+    let main_hl = highlight_kizu(var r, lesson.main_source.as_bytes());
+    out.append_bytes(var r, "<div class=\"widget-pane\" data-tab-pane=\"main\">");
+    out.append_bytes(var r, "<pre class=\"code-pre\"><code>");
+    out.append_bytes(var r, main_hl.as_bytes());
+    out.append_bytes(var r, "</code></pre>");
+    if is_gpu {
+        let gpu_head = if is_ja { "生成されたシェーダ出力" } else { "Generated shader output" };
+        out.append_bytes(var r, "<div class=\"output-box\"><div class=\"output-head\"><span>");
+        out.append_bytes(var r, gpu_head);
+        out.append_bytes(var r, "</span><span class=\"output-meta\">verified at build</span></div><pre class=\"output-pre\">");
+        append_html_escaped(var r, var out, lesson.captured_gpu.as_bytes());
+        out.append_bytes(var r, "</pre></div>");
+    } else {
+        let ready_meta = if is_wasm {
+            if is_ja { "検証済み stdout · クリックで Wasm 実行" } else { "verified stdout · click to run live Wasm" }
+        } else {
+            if is_ja { "検証済みネイティブ出力" } else { "verified native stdout" }
+        };
+        out.append_bytes(var r, "<div class=\"output-box\"><div class=\"output-head\"><span>");
+        out.append_bytes(var r, out_label);
+        out.append_bytes(var r, "</span><span class=\"output-meta\" data-wasm-status>");
+        out.append_bytes(var r, ready_meta);
+        out.append_bytes(var r, "</span></div><pre class=\"output-pre\" data-wasm-output>");
+        append_html_escaped(var r, var out, lesson.captured_stdout.as_bytes());
+        out.append_bytes(var r, "</pre></div>");
+    }
+    out.append_bytes(var r, "</div>");
+
+    if lesson.has_fail {
+        let fail_hl = highlight_kizu(var r, lesson.fail_source.as_bytes());
+        out.append_bytes(var r, "<div class=\"widget-pane\" data-tab-pane=\"fail\" hidden>");
+        out.append_bytes(var r, "<pre class=\"code-pre\"><code>");
+        out.append_bytes(var r, fail_hl.as_bytes());
+        out.append_bytes(var r, "</code></pre>");
+        out.append_bytes(var r, "<div class=\"diag-box\"><div class=\"diag-head\">");
+        out.append_bytes(var r, diag_label);
+        out.append_bytes(var r, "</div><pre class=\"diag-pre\">");
+        append_html_escaped(var r, var out, lesson.captured_stderr.as_bytes());
+        out.append_bytes(var r, "</pre></div></div>");
+    }
+
+    out.append_bytes(var r, "</section>");
+    return move out;
+}
+
+fn find_lesson_by_slug(lessons: array::Array<LessonVerified>, slug: []u8) -> i64 {
+    var i: i64 = 0;
+    while lessons.at(i) |item| {
+        if bytes_eq(item.meta.slug.as_bytes(), slug) {
+            return i;
+        }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn render_hero_tabs(
+    var r: mem::Region,
+    slug_list: []u8,
+    lessons: array::Array<LessonVerified>,
+    is_ja: bool
+) -> SiteError!string::String {
+    var out = string::new(var r);
+    var slugs = array::new<string::String>(var r);
+    let n = mem::len(slug_list);
+    var pos: i64 = 0;
+    while pos < n {
+        let comma = find_byte(slug_list, pos, ',');
+        let end = if comma < 0 { n } else { comma };
+        let piece = trim(slug_list[pos..end]);
+        if mem::len(piece) > 0 {
+            let s = string::from_bytes(var r, piece);
+            slugs.push(var r, move s);
+        }
+        pos = if comma < 0 { n } else { comma + 1 };
+    }
+    if slugs.len() == 0 {
+        return SiteError::DirectiveError;
+    }
+    out.append_bytes(var r, "<div class=\"hero-tabs\" data-hero-tabs>");
+    out.append_bytes(var r, "<div class=\"hero-tab-bar\" role=\"tablist\">");
+    var i: i64 = 0;
+    while slugs.at(i) |slug| {
+        let idx = find_lesson_by_slug(lessons, slug.as_bytes());
+        if idx < 0 {
+            print("unknown slug in hero-tabs directive:");
+            print(slug.as_bytes());
+            return SiteError::DirectiveError;
+        }
+        if lessons.at(idx) |item| {
+            let t_en = item.meta.title_en.as_bytes();
+            let t_ja = item.meta.title_ja.as_bytes();
+            let title = if is_ja { t_ja } else { t_en };
+            out.append_bytes(var r, "<button type=\"button\" class=\"hero-tab");
+            if i == 0 {
+                out.append_bytes(var r, " is-active");
+            }
+            out.append_bytes(var r, "\" role=\"tab\" aria-selected=\"");
+            out.append_bytes(var r, if i == 0 { "true" } else { "false" });
+            out.append_bytes(var r, "\" data-hero-target=\"");
+            append_html_escaped(var r, var out, slug.as_bytes());
+            out.append_bytes(var r, "\">");
+            append_html_escaped(var r, var out, title);
+            out.append_bytes(var r, "</button>");
+        }
+        i = i + 1;
+    }
+    out.append_bytes(var r, "</div>");
+    i = 0;
+    while slugs.at(i) |slug| {
+        let idx = find_lesson_by_slug(lessons, slug.as_bytes());
+        if lessons.at(idx) |item| {
+            out.append_bytes(var r, "<div class=\"hero-pane\" data-hero-pane=\"");
+            append_html_escaped(var r, var out, slug.as_bytes());
+            if i != 0 {
+                out.append_bytes(var r, "\" hidden>");
+            } else {
+                out.append_bytes(var r, "\">");
+            }
+            let widget = render_run_widget(var r, item, is_ja);
+            out.append_bytes(var r, widget.as_bytes());
+            out.append_bytes(var r, "</div>");
+        }
+        i = i + 1;
+    }
+    out.append_bytes(var r, "</div>");
+    return move out;
+}
+
+fn expand_directive(
+    var r: mem::Region,
+    directive: []u8,
+    current_idx: i64,
+    all_lessons: array::Array<LessonVerified>,
+    is_ja: bool
+) -> SiteError!string::String {
+    let inner = trim(directive[2..mem::len(directive) - 2]);
+    let colon = find_byte(inner, 0, ':');
+    if colon < 0 {
+        return SiteError::DirectiveError;
+    }
+    let kind = trim(inner[0..colon]);
+    let arg = trim(inner[colon + 1..mem::len(inner)]);
+
+    if bytes_eq(kind, "code") {
+        if current_idx >= 0 {
+            if all_lessons.at(current_idx) |lesson| {
+                if bytes_eq(arg, lesson.meta.entry.as_bytes()) or bytes_eq(arg, "main.kizu") {
+                    return render_code_panel(var r, arg, lesson.main_source.as_bytes(), is_ja);
+                }
+                if lesson.has_fail and (bytes_eq(arg, lesson.meta.fail_file.as_bytes()) or bytes_eq(arg, "fail.kizu")) {
+                    return render_code_panel(var r, arg, lesson.fail_source.as_bytes(), is_ja);
+                }
+            }
+        }
+        return SiteError::DirectiveError;
+    }
+
+    if bytes_eq(kind, "run") {
+        if current_idx >= 0 {
+            if all_lessons.at(current_idx) |lesson| {
+                if bytes_eq(arg, lesson.meta.entry.as_bytes()) or bytes_eq(arg, "main.kizu") {
+                    return render_run_widget(var r, lesson, is_ja);
+                }
+            }
+        }
+        return SiteError::DirectiveError;
+    }
+
+    if bytes_eq(kind, "fail") {
+        if current_idx >= 0 {
+            if all_lessons.at(current_idx) |lesson| {
+                if lesson.has_fail {
+                    return render_fail_panel(
+                        var r,
+                        arg,
+                        lesson.fail_source.as_bytes(),
+                        lesson.captured_stderr.as_bytes(),
+                        is_ja
+                    );
+                }
+                let is_cf = match lesson.meta.mode {
+                    CompileFail => true,
+                    Wasm => false,
+                    Native => false,
+                    GpuMsl => false,
+                    GpuPtx => false,
+                };
+                if is_cf {
+                    return render_fail_panel(
+                        var r,
+                        arg,
+                        lesson.main_source.as_bytes(),
+                        lesson.captured_stderr.as_bytes(),
+                        is_ja
+                    );
+                }
+            }
+        }
+        return SiteError::DirectiveError;
+    }
+
+    if bytes_eq(kind, "lesson-widget") {
+        let idx = find_lesson_by_slug(all_lessons, arg);
+        if idx < 0 {
+            return SiteError::DirectiveError;
+        }
+        if all_lessons.at(idx) |lesson| {
+            return render_run_widget(var r, lesson, is_ja);
+        }
+        return SiteError::DirectiveError;
+    }
+
+    if bytes_eq(kind, "hero-tabs") {
+        return render_hero_tabs(var r, arg, all_lessons, is_ja);
+    }
+
+    return SiteError::DirectiveError;
+}
+
+fn ordered_list_offset(line: []u8) -> i64 {
+    let n = mem::len(line);
+    var i: i64 = 0;
+    while i < n and line[i] >= '0' and line[i] <= '9' {
+        i = i + 1;
+    }
+    if i > 0 and i + 1 < n and line[i] == '.' and line[i + 1] == ' ' {
+        return i + 2;
+    }
+    return -1;
+}
+
+pub fn render_markdown(
+    var r: mem::Region,
+    md_in: []u8,
+    current_idx: i64,
+    all_lessons: array::Array<LessonVerified>,
+    is_ja: bool,
+    forbid_raw_kizu: bool
+) -> SiteError!string::String {
+    let cleaned = strip_cr(var r, md_in);
+    let md = cleaned.as_bytes();
+    let n = mem::len(md);
+    var out = string::new(var r);
+    var pos: i64 = 0;
+
+    var in_ul = false;
+    var in_ol = false;
+    var in_quote = false;
+    var in_table = false;
+    var table_header_done = false;
+    var para = string::new(var r);
+
+    while pos < n {
+        let nl = find_byte(md, pos, '\n');
+        let line_end = if nl < 0 { n } else { nl };
+        let raw_line = md[pos..line_end];
+        let line = trim(raw_line);
+        pos = if nl < 0 { n } else { nl + 1 };
+
+        if starts_with(line, "```") {
+            if para.len() > 0 {
+                out.append_bytes(var r, "<p>");
+                append_inline_markdown(var r, var out, para.as_bytes());
+                out.append_bytes(var r, "</p>\n");
+                para.clear();
+            }
+            if in_ul {
+                out.append_bytes(var r, "</ul>\n");
+                in_ul = false;
+            }
+            if in_ol {
+                out.append_bytes(var r, "</ol>\n");
+                in_ol = false;
+            }
+            if in_quote {
+                out.append_bytes(var r, "</blockquote>\n");
+                in_quote = false;
+            }
+            if in_table {
+                out.append_bytes(var r, "</tbody></table></div>\n");
+                in_table = false;
+                table_header_done = false;
+            }
+            let lang = trim(line[3..mem::len(line)]);
+            if forbid_raw_kizu and bytes_eq(lang, "kizu") {
+                print("raw ```kizu block forbidden in markdown; use {{code:...}} or {{run:...}}");
+                return SiteError::DirectiveError;
+            }
+            var code_buf = string::new(var r);
+            while pos < n {
+                let cnl = find_byte(md, pos, '\n');
+                let cend = if cnl < 0 { n } else { cnl };
+                let cline = md[pos..cend];
+                pos = if cnl < 0 { n } else { cnl + 1 };
+                if starts_with(trim(cline), "```") {
+                    break;
+                }
+                code_buf.append_bytes(var r, cline);
+                code_buf.append_byte(var r, '\n');
+            }
+            let copy_label = if is_ja { "コピー" } else { "Copy" };
+            let tag_label = if mem::len(lang) > 0 { lang } else { "text" };
+            out.append_bytes(var r, "<div class=\"code-panel\"><div class=\"code-bar\"><span class=\"code-file\">");
+            append_html_escaped(var r, var out, tag_label);
+            out.append_bytes(var r, "</span><button type=\"button\" class=\"mini-btn\" data-copy-code>");
+            out.append_bytes(var r, copy_label);
+            out.append_bytes(var r, "</button></div><pre class=\"code-pre\"><code>");
+            if bytes_eq(lang, "kizu") {
+                let hl = highlight_kizu(var r, code_buf.as_bytes());
+                out.append_bytes(var r, hl.as_bytes());
+            } else {
+                append_html_escaped(var r, var out, code_buf.as_bytes());
+            }
+            out.append_bytes(var r, "</code></pre></div>\n");
+            continue;
+        }
+
+        if mem::len(line) == 0 {
+            if para.len() > 0 {
+                out.append_bytes(var r, "<p>");
+                append_inline_markdown(var r, var out, para.as_bytes());
+                out.append_bytes(var r, "</p>\n");
+                para.clear();
+            }
+            if in_ul {
+                out.append_bytes(var r, "</ul>\n");
+                in_ul = false;
+            }
+            if in_ol {
+                out.append_bytes(var r, "</ol>\n");
+                in_ol = false;
+            }
+            if in_quote {
+                out.append_bytes(var r, "</blockquote>\n");
+                in_quote = false;
+            }
+            if in_table {
+                out.append_bytes(var r, "</tbody></table></div>\n");
+                in_table = false;
+                table_header_done = false;
+            }
+            continue;
+        }
+
+        if starts_with(line, "{{") and ends_with(line, "}}") and mem::len(line) > 4 {
+            if para.len() > 0 {
+                out.append_bytes(var r, "<p>");
+                append_inline_markdown(var r, var out, para.as_bytes());
+                out.append_bytes(var r, "</p>\n");
+                para.clear();
+            }
+            if in_ul {
+                out.append_bytes(var r, "</ul>\n");
+                in_ul = false;
+            }
+            if in_ol {
+                out.append_bytes(var r, "</ol>\n");
+                in_ol = false;
+            }
+            if in_quote {
+                out.append_bytes(var r, "</blockquote>\n");
+                in_quote = false;
+            }
+            if in_table {
+                out.append_bytes(var r, "</tbody></table></div>\n");
+                in_table = false;
+                table_header_done = false;
+            }
+            let expanded = try expand_directive(var r, line, current_idx, all_lessons, is_ja);
+            out.append_bytes(var r, expanded.as_bytes());
+            out.append_byte(var r, '\n');
+            continue;
+        }
+
+        if line[0] == '<' and !forbid_raw_kizu {
+            if para.len() > 0 {
+                out.append_bytes(var r, "<p>");
+                append_inline_markdown(var r, var out, para.as_bytes());
+                out.append_bytes(var r, "</p>\n");
+                para.clear();
+            }
+            if in_ul {
+                out.append_bytes(var r, "</ul>\n");
+                in_ul = false;
+            }
+            if in_ol {
+                out.append_bytes(var r, "</ol>\n");
+                in_ol = false;
+            }
+            out.append_bytes(var r, raw_line);
+            out.append_byte(var r, '\n');
+            continue;
+        }
+
+        if starts_with(line, "#### ") or starts_with(line, "### ") or starts_with(line, "## ") or starts_with(line, "# ") {
+            if para.len() > 0 {
+                out.append_bytes(var r, "<p>");
+                append_inline_markdown(var r, var out, para.as_bytes());
+                out.append_bytes(var r, "</p>\n");
+                para.clear();
+            }
+            if in_ul {
+                out.append_bytes(var r, "</ul>\n");
+                in_ul = false;
+            }
+            if in_ol {
+                out.append_bytes(var r, "</ol>\n");
+                in_ol = false;
+            }
+            if in_quote {
+                out.append_bytes(var r, "</blockquote>\n");
+                in_quote = false;
+            }
+            if in_table {
+                out.append_bytes(var r, "</tbody></table></div>\n");
+                in_table = false;
+                table_header_done = false;
+            }
+            var level: i64 = 1;
+            while level < mem::len(line) and line[level] == '#' {
+                level = level + 1;
+            }
+            let heading = trim(line[level..mem::len(line)]);
+            let id = slugify_ascii(var r, heading);
+            let tag = if level == 1 {
+                "h1"
+            } else if level == 2 {
+                "h2"
+            } else if level == 3 {
+                "h3"
+            } else {
+                "h4"
+            };
+            out.append_byte(var r, '<');
+            out.append_bytes(var r, tag);
+            out.append_bytes(var r, " id=\"");
+            out.append_bytes(var r, id.as_bytes());
+            out.append_bytes(var r, "\">");
+            append_inline_markdown(var r, var out, heading);
+            out.append_bytes(var r, "</");
+            out.append_bytes(var r, tag);
+            out.append_bytes(var r, ">\n");
+            continue;
+        }
+
+        if starts_with(line, "|") and ends_with(line, "|") {
+            if para.len() > 0 {
+                out.append_bytes(var r, "<p>");
+                append_inline_markdown(var r, var out, para.as_bytes());
+                out.append_bytes(var r, "</p>\n");
+                para.clear();
+            }
+            let inner = line[1..mem::len(line) - 1];
+            if in_table and !table_header_done and contains(inner, "---") {
+                table_header_done = true;
+                out.append_bytes(var r, "</thead><tbody>\n");
+                continue;
+            }
+            if !in_table {
+                out.append_bytes(var r, "<div class=\"table-wrap\"><table><thead>\n");
+                in_table = true;
+                table_header_done = false;
+            }
+            let cell_tag = if !table_header_done { "th" } else { "td" };
+            out.append_bytes(var r, "<tr>");
+            var cp: i64 = 0;
+            let in_len = mem::len(inner);
+            while cp <= in_len {
+                let bar = find_byte(inner, cp, '|');
+                let cend = if bar < 0 { in_len } else { bar };
+                let cell = trim(inner[cp..cend]);
+                out.append_byte(var r, '<');
+                out.append_bytes(var r, cell_tag);
+                out.append_byte(var r, '>');
+                append_inline_markdown(var r, var out, cell);
+                out.append_bytes(var r, "</");
+                out.append_bytes(var r, cell_tag);
+                out.append_byte(var r, '>');
+                if bar < 0 {
+                    break;
+                }
+                cp = bar + 1;
+            }
+            out.append_bytes(var r, "</tr>\n");
+            continue;
+        }
+
+        if starts_with(line, "- ") or starts_with(line, "* ") {
+            if para.len() > 0 {
+                out.append_bytes(var r, "<p>");
+                append_inline_markdown(var r, var out, para.as_bytes());
+                out.append_bytes(var r, "</p>\n");
+                para.clear();
+            }
+            if !in_ul {
+                out.append_bytes(var r, "<ul>\n");
+                in_ul = true;
+            }
+            out.append_bytes(var r, "<li>");
+            append_inline_markdown(var r, var out, trim(line[2..mem::len(line)]));
+            out.append_bytes(var r, "</li>\n");
+            continue;
+        }
+
+        let ol_off = ordered_list_offset(line);
+        if ol_off > 0 {
+            if para.len() > 0 {
+                out.append_bytes(var r, "<p>");
+                append_inline_markdown(var r, var out, para.as_bytes());
+                out.append_bytes(var r, "</p>\n");
+                para.clear();
+            }
+            if !in_ol {
+                out.append_bytes(var r, "<ol>\n");
+                in_ol = true;
+            }
+            out.append_bytes(var r, "<li>");
+            append_inline_markdown(var r, var out, trim(line[ol_off..mem::len(line)]));
+            out.append_bytes(var r, "</li>\n");
+            continue;
+        }
+
+        if starts_with(line, "> ") {
+            if para.len() > 0 {
+                out.append_bytes(var r, "<p>");
+                append_inline_markdown(var r, var out, para.as_bytes());
+                out.append_bytes(var r, "</p>\n");
+                para.clear();
+            }
+            if !in_quote {
+                out.append_bytes(var r, "<blockquote>\n");
+                in_quote = true;
+            }
+            out.append_bytes(var r, "<p>");
+            append_inline_markdown(var r, var out, trim(line[2..mem::len(line)]));
+            out.append_bytes(var r, "</p>\n");
+            continue;
+        }
+
+        if para.len() > 0 {
+            para.append_byte(var r, ' ');
+        }
+        para.append_bytes(var r, line);
+    }
+
+    if para.len() > 0 {
+        out.append_bytes(var r, "<p>");
+        append_inline_markdown(var r, var out, para.as_bytes());
+        out.append_bytes(var r, "</p>\n");
+    }
+    if in_ul {
+        out.append_bytes(var r, "</ul>\n");
+    }
+    if in_ol {
+        out.append_bytes(var r, "</ol>\n");
+    }
+    if in_quote {
+        out.append_bytes(var r, "</blockquote>\n");
+    }
+    if in_table {
+        out.append_bytes(var r, "</tbody></table></div>\n");
+    }
+
+    return move out;
+}

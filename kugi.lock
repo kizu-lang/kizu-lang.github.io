@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "tools": {
+    "just": {
+      "version": "1.59.0",
+      "targets": {
+        "darwin-aarch64": {
+          "url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-aarch64-apple-darwin.tar.gz",
+          "sha256": "6574cea774ed4cae12e24b6aa11857de33e80dab4667cf628fd5840df96a2a9d"
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e"
+        }
+      }
+    },
+    "kizu": {
+      "version": "0.43.1",
+      "targets": {
+        "darwin-aarch64": {
+          "url": "https://github.com/kizu-lang/kizu/releases/download/v0.43.1/kizu-v0.43.1-darwin-arm64.tar.gz",
+          "sha256": "6ba4e37edb0532da06e58a09ff7a0a1c47bd30196cd94cc4e2cec406e5e89b72"
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/kizu-lang/kizu/releases/download/v0.43.1/kizu-v0.43.1-linux-amd64.tar.gz",
+          "sha256": "40b173db7ef53697997c31fe7cd266e3577cfa3e2db62bdeda95c5c3e0218ca3"
+        }
+      }
+    }
+  }
+}

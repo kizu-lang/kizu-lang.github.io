@@ -1,0 +1,349 @@
+import std::fmt;
+import std::mem;
+import std::string;
+
+pub error SiteError {
+    InvalidArgs,
+    IoFailed,
+    ManifestInvalid,
+    VerifyFailed,
+    DirectiveError,
+    ParityFailed,
+    BrokenLink,
+    PathLeak,
+}
+
+pub fn bytes_eq(a: []u8, b: []u8) -> bool {
+    return mem::equal_bytes(a, b);
+}
+
+pub fn starts_with(s: []u8, prefix: []u8) -> bool {
+    let sn = mem::len(s);
+    let pn = mem::len(prefix);
+    if pn > sn {
+        return false;
+    }
+    var i: i64 = 0;
+    while i < pn {
+        if s[i] != prefix[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn ends_with(s: []u8, suffix: []u8) -> bool {
+    let sn = mem::len(s);
+    let pn = mem::len(suffix);
+    if pn > sn {
+        return false;
+    }
+    let off = sn - pn;
+    var i: i64 = 0;
+    while i < pn {
+        if s[off + i] != suffix[i] {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn find_byte(s: []u8, start: i64, needle: u8) -> i64 {
+    let n = mem::len(s);
+    var i = start;
+    while i < n {
+        if s[i] == needle {
+            return i;
+        }
+        i = i + 1;
+    }
+    return -1;
+}
+
+pub fn find_sub(s: []u8, start: i64, needle: []u8) -> i64 {
+    let sn = mem::len(s);
+    let nn = mem::len(needle);
+    if nn == 0 {
+        return start;
+    }
+    if nn > sn {
+        return -1;
+    }
+    var i = start;
+    let limit = sn - nn;
+    while i <= limit {
+        var j: i64 = 0;
+        var matched = true;
+        while j < nn {
+            if s[i + j] != needle[j] {
+                matched = false;
+                break;
+            }
+            j = j + 1;
+        }
+        if matched {
+            return i;
+        }
+        i = i + 1;
+    }
+    return -1;
+}
+
+pub fn contains(s: []u8, needle: []u8) -> bool {
+    return find_sub(s, 0, needle) >= 0;
+}
+
+pub fn is_space(ch: u8) -> bool {
+    return ch == ' ' or ch == '\t' or ch == '\r' or ch == '\n';
+}
+
+pub fn trim(s: []u8) -> []u8 {
+    var start: i64 = 0;
+    var end = mem::len(s);
+    while start < end and is_space(s[start]) {
+        start = start + 1;
+    }
+    while end > start and is_space(s[end - 1]) {
+        end = end - 1;
+    }
+    return s[start..end];
+}
+
+pub fn strip_cr(var r: mem::Region, raw: []u8) -> string::String {
+    var out = string::new(var r);
+    let n = mem::len(raw);
+    var i: i64 = 0;
+    while i < n {
+        if raw[i] != '\r' {
+            out.append_byte(var r, raw[i]);
+        }
+        i = i + 1;
+    }
+    return move out;
+}
+
+pub fn append_html_escaped(var r: mem::Region, var out: string::String, text: []u8) -> void {
+    let n = mem::len(text);
+    var i: i64 = 0;
+    while i < n {
+        let ch = text[i];
+        if ch == '&' {
+            out.append_bytes(var r, "&amp;");
+        } else if ch == '<' {
+            out.append_bytes(var r, "&lt;");
+        } else if ch == '>' {
+            out.append_bytes(var r, "&gt;");
+        } else if ch == '"' {
+            out.append_bytes(var r, "&quot;");
+        } else {
+            out.append_byte(var r, ch);
+        }
+        i = i + 1;
+    }
+    return;
+}
+
+pub fn append_json_escaped(var r: mem::Region, var out: string::String, text: []u8) -> void {
+    let n = mem::len(text);
+    var i: i64 = 0;
+    while i < n {
+        let ch = text[i];
+        if ch == '"' {
+            out.append_bytes(var r, "\\\"");
+        } else if ch == '\\' {
+            out.append_bytes(var r, "\\\\");
+        } else if ch == '\n' {
+            out.append_bytes(var r, "\\n");
+        } else if ch == '\r' {
+            out.append_bytes(var r, "\\r");
+        } else if ch == '\t' {
+            out.append_bytes(var r, "\\t");
+        } else if ch < 32 {
+            out.append_byte(var r, ' ');
+        } else {
+            out.append_byte(var r, ch);
+        }
+        i = i + 1;
+    }
+    return;
+}
+
+pub fn unescape_toml(var r: mem::Region, raw: []u8) -> string::String {
+    var out = string::new(var r);
+    let n = mem::len(raw);
+    var i: i64 = 0;
+    while i < n {
+        if raw[i] == '\\' and i + 1 < n {
+            let next = raw[i + 1];
+            if next == 'n' {
+                out.append_byte(var r, '\n');
+            } else if next == 'r' {
+                out.append_byte(var r, '\r');
+            } else if next == 't' {
+                out.append_byte(var r, '\t');
+            } else if next == '"' {
+                out.append_byte(var r, '"');
+            } else if next == '\\' {
+                out.append_byte(var r, '\\');
+            } else {
+                out.append_byte(var r, next);
+            }
+            i = i + 2;
+        } else {
+            out.append_byte(var r, raw[i]);
+            i = i + 1;
+        }
+    }
+    return move out;
+}
+
+pub fn parse_i64(raw: []u8) -> ?i64 {
+    let s = trim(raw);
+    let n = mem::len(s);
+    if n == 0 {
+        return null;
+    }
+    var i: i64 = 0;
+    var neg = false;
+    if s[0] == '-' {
+        neg = true;
+        i = 1;
+        if n == 1 {
+            return null;
+        }
+    }
+    var acc: i64 = 0;
+    while i < n {
+        let ch = s[i];
+        if ch < '0' or ch > '9' {
+            return null;
+        }
+        acc = acc * 10 + cast<i64>(ch - '0');
+        i = i + 1;
+    }
+    if neg {
+        return -acc;
+    }
+    return acc;
+}
+
+pub fn format_bytes_size(var r: mem::Region, bytes: i64) -> string::String {
+    var out = string::new(var r);
+    if bytes < 1024 {
+        fmt::append_i64(var r, var out, bytes);
+        out.append_bytes(var r, " B");
+        return move out;
+    }
+    let tenths = (bytes * 10 + 512) / 1024;
+    let whole = tenths / 10;
+    let frac = tenths % 10;
+    fmt::append_i64(var r, var out, whole);
+    out.append_byte(var r, '.');
+    fmt::append_i64(var r, var out, frac);
+    out.append_bytes(var r, " KiB");
+    return move out;
+}
+
+pub fn join_path(var r: mem::Region, left: []u8, right: []u8) -> string::String {
+    var out = string::from_bytes(var r, left);
+    if mem::len(left) > 0 and left[mem::len(left) - 1] != '/' {
+        out.append_byte(var r, '/');
+    }
+    out.append_bytes(var r, right);
+    return move out;
+}
+
+pub fn count_lines(s: []u8) -> i64 {
+    let n = mem::len(s);
+    if n == 0 {
+        return 0;
+    }
+    var count: i64 = 1;
+    var i: i64 = 0;
+    while i < n {
+        if s[i] == '\n' and i + 1 < n {
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    return count;
+}
+
+pub fn slugify_ascii(var r: mem::Region, text: []u8) -> string::String {
+    var out = string::new(var r);
+    let n = mem::len(text);
+    var i: i64 = 0;
+    var prev_dash = true;
+    while i < n {
+        let ch = text[i];
+        if ch >= 'A' and ch <= 'Z' {
+            out.append_byte(var r, ch + 32);
+            prev_dash = false;
+        } else if (ch >= 'a' and ch <= 'z') or (ch >= '0' and ch <= '9') {
+            out.append_byte(var r, ch);
+            prev_dash = false;
+        } else if !prev_dash {
+            out.append_byte(var r, '-');
+            prev_dash = true;
+        }
+        i = i + 1;
+    }
+    if out.len() == 0 {
+        out.append_bytes(var r, "section");
+        return move out;
+    }
+    {
+        let bytes = out.as_bytes();
+        if bytes[mem::len(bytes) - 1] == '-' {
+            return string::from_bytes(var r, bytes[0..mem::len(bytes) - 1]);
+        }
+    }
+    return move out;
+}
+
+pub fn replace_all(var r: mem::Region, text: []u8, needle: []u8, replacement: []u8) -> string::String {
+    var out = string::new(var r);
+    let n = mem::len(text);
+    let nn = mem::len(needle);
+    if nn == 0 {
+        out.append_bytes(var r, text);
+        return move out;
+    }
+    var pos: i64 = 0;
+    while pos < n {
+        let found = find_sub(text, pos, needle);
+        if found < 0 {
+            out.append_bytes(var r, text[pos..n]);
+            break;
+        }
+        out.append_bytes(var r, text[pos..found]);
+        out.append_bytes(var r, replacement);
+        pos = found + nn;
+    }
+    return move out;
+}
+
+pub fn cmp_bytes(a: []u8, b: []u8) -> i64 {
+    let an = mem::len(a);
+    let bn = mem::len(b);
+    let lim = if an < bn { an } else { bn };
+    var i: i64 = 0;
+    while i < lim {
+        if a[i] < b[i] {
+            return -1;
+        }
+        if a[i] > b[i] {
+            return 1;
+        }
+        i = i + 1;
+    }
+    if an < bn {
+        return -1;
+    }
+    if an > bn {
+        return 1;
+    }
+    return 0;
+}

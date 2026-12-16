@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Kizu Programming Language">
+  <rect width="1200" height="630" fill="#f2f0e9"/>
+  <rect x="44" y="44" width="1112" height="542" fill="#faf9f3" stroke="#cfccc0" stroke-width="2"/>
+  <rect x="44" y="44" width="1112" height="8" fill="#e84800"/>
+  <text x="96" y="190" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="88" font-weight="800" fill="#141412">kizu</text>
+  <rect x="336" y="138" width="196" height="44" rx="4" fill="#fdece4" stroke="#f0beaa" stroke-width="2"/>
+  <text x="434" y="168" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="22" font-weight="700" text-anchor="middle" fill="#e84800">v0.43.1</text>
+  <text x="96" y="276" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="40" font-weight="700" fill="#141412">Explicit, memory-safe systems programming</text>
+  <text x="96" y="330" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="30" fill="#68665e">Direct native x86-64 / ARM64, WebAssembly, and GPU — without LLVM or C</text>
+  <line x1="96" y1="392" x2="1104" y2="392" stroke="#cfccc0" stroke-width="2"/>
+  <text x="96" y="452" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="24" fill="#e84800">Do not create wounds. Do not hide wounds.</text>
+  <text x="96" y="518" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="22" fill="#68665e">kizu-lang.github.io</text>
+</svg>
