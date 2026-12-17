@@ -115,7 +115,8 @@ test "render_markdown expands code and run directives" {
                 let b = html.as_bytes();
                 testing::expect(contains(b, "<h2 id=\"try-it\">Try it</h2>"));
                 testing::expect(contains(b, "data-wasm-url=\"/wasm/hello/app.mjs\""));
-                testing::expect(contains(b, "250 B .wasm (180 B gz)"));
+                testing::expect(contains(b, "data-editor-input"));
+                testing::expect(contains(b, "data-editor-gutter"));
                 testing::expect(contains(b, "<span class=\"tok-bi\">print</span>"));
             } else |_| {
                 testing::expect(false);

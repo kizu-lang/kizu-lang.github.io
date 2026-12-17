@@ -1,5 +1,6 @@
 dist/
 target/
+.cache/
 .kizu-cache/
 .DS_Store
 *.tmp

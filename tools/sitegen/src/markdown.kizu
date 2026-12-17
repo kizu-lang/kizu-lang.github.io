@@ -152,6 +152,47 @@ pub fn render_fail_panel(
     return move out;
 }
 
+fn append_line_numbers(var r: mem::Region, var out: string::String, source: []u8) -> void {
+    let n = mem::len(source);
+    var count: i64 = 1;
+    var i: i64 = 0;
+    while i < n {
+        if source[i] == '\n' {
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    var line: i64 = 1;
+    while line <= count {
+        if line > 1 {
+            out.append_byte(var r, '\n');
+        }
+        fmt::append_i64(var r, var out, line);
+        line = line + 1;
+    }
+    return;
+}
+
+pub fn append_editor_block(
+    var r: mem::Region,
+    var out: string::String,
+    source: []u8,
+    aria_label: []u8
+) -> void {
+    let highlighted = highlight_kizu(var r, source);
+    out.append_bytes(var r, "<div class=\"editor-wrap\" data-editor-wrap>");
+    out.append_bytes(var r, "<div class=\"editor-gutter\" aria-hidden=\"true\" data-editor-gutter>");
+    append_line_numbers(var r, var out, source);
+    out.append_bytes(var r, "</div><div class=\"editor-stage\">");
+    out.append_bytes(var r, "<pre class=\"code-pre editor-highlight\" aria-hidden=\"true\" data-editor-highlight><code>");
+    out.append_bytes(var r, highlighted.as_bytes());
+    out.append_bytes(var r, "</code></pre>");
+    out.append_bytes(var r, "<textarea class=\"editor-input\" data-editor-input spellcheck=\"false\" autocomplete=\"off\" autocapitalize=\"off\" aria-label=\"");
+    append_html_escaped(var r, var out, aria_label);
+    out.append_bytes(var r, "\"></textarea></div></div>");
+    return;
+}
+
 pub fn render_run_widget(
     var r: mem::Region,
     lesson: LessonVerified,
@@ -159,11 +200,15 @@ pub fn render_run_widget(
 ) -> string::String {
     var out = string::new(var r);
     let copy_label = if is_ja { "コピー" } else { "Copy" };
-    let run_label = if is_ja { "ブラウザで実行" } else { "Run in Browser" };
+    let reset_label = if is_ja { "元に戻す" } else { "Reset" };
+    let pg_label = if is_ja { "プレイグラウンド" } else { "Playground" };
+    let run_label = if is_ja { "実行" } else { "Run" };
+    let check_label = if is_ja { "型検査" } else { "Check" };
     let tab_ok = if is_ja { "実行コード" } else { "Working" };
     let tab_fail = if is_ja { "コンパイル拒否" } else { "Compile Error" };
     let out_label = if is_ja { "出力" } else { "Output" };
     let diag_label = if is_ja { "コンパイラ診断 (kizu check)" } else { "Compiler diagnostic (kizu check)" };
+    let editor_aria = if is_ja { "Kizu コードエディタ" } else { "Kizu code editor" };
 
     let is_wasm = match lesson.meta.mode {
         Wasm => true,
@@ -197,7 +242,24 @@ pub fn render_run_widget(
         );
     }
 
-    out.append_bytes(var r, "<section class=\"kizu-widget\" data-kizu-widget");
+    let is_guide = match lesson.meta.kind {
+        Guide => true,
+        Hero => false,
+    };
+    let t_en = lesson.meta.title_en.as_bytes();
+    let t_ja = lesson.meta.title_ja.as_bytes();
+    let lesson_title = if is_ja { t_ja } else { t_en };
+
+    out.append_bytes(var r, "<section class=\"kizu-widget\" data-kizu-widget data-widget-mode=\"");
+    out.append_bytes(var r, mode_label(lesson.meta.mode));
+    out.append_bytes(var r, "\" data-lesson-title=\"");
+    append_html_escaped(var r, var out, lesson_title);
+    out.append_bytes(var r, "\"");
+    if is_guide {
+        out.append_bytes(var r, " data-chapter-slug=\"");
+        append_html_escaped(var r, var out, lesson.meta.slug.as_bytes());
+        out.append_bytes(var r, "\"");
+    }
     if is_wasm {
         out.append_bytes(var r, " data-wasm-url=\"/wasm/");
         append_html_escaped(var r, var out, lesson.meta.slug.as_bytes());
@@ -219,15 +281,7 @@ pub fn render_run_widget(
         append_html_escaped(var r, var out, lesson.meta.entry.as_bytes());
         out.append_bytes(var r, "</span>");
     }
-    if is_wasm and lesson.wasm_raw_bytes > 0 {
-        let raw_h = format_bytes_size(var r, lesson.wasm_raw_bytes);
-        let gz_h = format_bytes_size(var r, lesson.wasm_gzip_bytes);
-        out.append_bytes(var r, "<span class=\"pill pill-wasm\" data-wasm-pill>");
-        out.append_bytes(var r, raw_h.as_bytes());
-        out.append_bytes(var r, " .wasm (");
-        out.append_bytes(var r, gz_h.as_bytes());
-        out.append_bytes(var r, " gz)</span>");
-    } else if is_gpu {
+    if is_gpu {
         let label = match lesson.meta.mode {
             GpuMsl => "Metal MSL",
             GpuPtx => "NVIDIA PTX",
@@ -235,47 +289,54 @@ pub fn render_run_widget(
             Native => "",
             CompileFail => "",
         };
-        out.append_bytes(var r, "<span class=\"pill pill-wasm\" data-wasm-pill>");
+        out.append_bytes(var r, "<span class=\"pill\" data-wasm-pill>");
         out.append_bytes(var r, label);
-        out.append_bytes(var r, " &middot; ");
-        fmt::append_i64(var r, var out, lesson.gpu_lines);
-        out.append_bytes(var r, " lines</span>");
-    } else {
+        out.append_bytes(var r, "</span>");
+    } else if !is_wasm {
         out.append_bytes(var r, "<span class=\"pill\" data-wasm-pill>native</span>");
     }
     out.append_bytes(var r, "</div><div class=\"widget-bar-right\">");
+    out.append_bytes(var r, "<button type=\"button\" class=\"mini-btn\" data-reset-code hidden>");
+    out.append_bytes(var r, reset_label);
+    out.append_bytes(var r, "</button>");
+    out.append_bytes(var r, "<button type=\"button\" class=\"mini-btn\" data-open-playground>");
+    out.append_bytes(var r, pg_label);
+    out.append_bytes(var r, "</button>");
     out.append_bytes(var r, "<button type=\"button\" class=\"mini-btn\" data-copy-code>");
     out.append_bytes(var r, copy_label);
     out.append_bytes(var r, "</button>");
     if is_wasm {
-        out.append_bytes(var r, "<button type=\"button\" class=\"run-btn\" data-run-wasm>");
+        out.append_bytes(var r, "<button type=\"button\" class=\"run-btn\" data-run-wasm title=\"Ctrl/Cmd+Enter\">");
         out.append_bytes(var r, run_label);
+        out.append_bytes(var r, "</button>");
+    } else {
+        out.append_bytes(var r, "<button type=\"button\" class=\"run-btn\" data-check-wasm title=\"Ctrl/Cmd+Enter\">");
+        out.append_bytes(var r, check_label);
         out.append_bytes(var r, "</button>");
     }
     out.append_bytes(var r, "</div></div>");
 
-    let main_hl = highlight_kizu(var r, lesson.main_source.as_bytes());
-    out.append_bytes(var r, "<div class=\"widget-pane\" data-tab-pane=\"main\">");
-    out.append_bytes(var r, "<pre class=\"code-pre\"><code>");
-    out.append_bytes(var r, main_hl.as_bytes());
-    out.append_bytes(var r, "</code></pre>");
+    out.append_bytes(var r, "<div class=\"widget-pane\" data-tab-pane=\"main\" data-filename=\"");
+    append_html_escaped(var r, var out, lesson.meta.entry.as_bytes());
+    out.append_bytes(var r, "\">");
+    append_editor_block(var r, var out, lesson.main_source.as_bytes(), editor_aria);
     if is_gpu {
         let gpu_head = if is_ja { "生成されたシェーダ出力" } else { "Generated shader output" };
-        let gpu_meta = if is_ja { "コンパイル出力" } else { "Compiled output" };
-        out.append_bytes(var r, "<div class=\"output-box\"><div class=\"output-head\"><span>");
+        let gpu_meta = if is_ja { "編集して型検査可能" } else { "Editable · Check in browser" };
+        out.append_bytes(var r, "<div class=\"output-box output-box-tall\" data-output-box><div class=\"output-head\"><span data-output-label>");
         out.append_bytes(var r, gpu_head);
-        out.append_bytes(var r, "</span><span class=\"output-meta\">");
+        out.append_bytes(var r, "</span><span class=\"output-meta\" data-wasm-status>");
         out.append_bytes(var r, gpu_meta);
-        out.append_bytes(var r, "</span></div><pre class=\"output-pre\">");
+        out.append_bytes(var r, "</span></div><pre class=\"output-pre\" data-wasm-output>");
         append_html_escaped(var r, var out, lesson.captured_gpu.as_bytes());
         out.append_bytes(var r, "</pre></div>");
     } else {
         let ready_meta = if is_wasm {
-            if is_ja { "実行結果サンプル" } else { "Sample output" }
+            if is_ja { "編集して実行可能" } else { "Editable · Click Run" }
         } else {
-            if is_ja { "ネイティブ出力" } else { "Native output" }
+            if is_ja { "ネイティブ出力 · 編集して型検査" } else { "Native output · Editable check" }
         };
-        out.append_bytes(var r, "<div class=\"output-box\"><div class=\"output-head\"><span>");
+        out.append_bytes(var r, "<div class=\"output-box\" data-output-box><div class=\"output-head\"><span data-output-label>");
         out.append_bytes(var r, out_label);
         out.append_bytes(var r, "</span><span class=\"output-meta\" data-wasm-status>");
         out.append_bytes(var r, ready_meta);
@@ -286,19 +347,78 @@ pub fn render_run_widget(
     out.append_bytes(var r, "</div>");
 
     if lesson.has_fail {
-        let fail_hl = highlight_kizu(var r, lesson.fail_source.as_bytes());
-        out.append_bytes(var r, "<div class=\"widget-pane\" data-tab-pane=\"fail\" hidden>");
-        out.append_bytes(var r, "<pre class=\"code-pre\"><code>");
-        out.append_bytes(var r, fail_hl.as_bytes());
-        out.append_bytes(var r, "</code></pre>");
-        out.append_bytes(var r, "<div class=\"diag-box\"><div class=\"diag-head\">");
+        let fail_hint = if is_wasm {
+            if is_ja { "コードを修正して実行" } else { "Edit to fix and Run" }
+        } else {
+            if is_ja { "コードを修正して型検査" } else { "Edit to fix and Check" }
+        };
+        out.append_bytes(var r, "<div class=\"widget-pane\" data-tab-pane=\"fail\" data-filename=\"");
+        append_html_escaped(var r, var out, lesson.meta.fail_file.as_bytes());
+        out.append_bytes(var r, "\" hidden>");
+        append_editor_block(var r, var out, lesson.fail_source.as_bytes(), editor_aria);
+        out.append_bytes(var r, "<div class=\"output-box is-diag\" data-output-box><div class=\"output-head\"><span data-output-label>");
         out.append_bytes(var r, diag_label);
-        out.append_bytes(var r, "</div><pre class=\"diag-pre\">");
+        out.append_bytes(var r, "</span><span class=\"output-meta is-err\" data-wasm-status>");
+        out.append_bytes(var r, fail_hint);
+        out.append_bytes(var r, "</span></div><pre class=\"output-pre\" data-wasm-output>");
         append_html_escaped(var r, var out, lesson.captured_stderr.as_bytes());
         out.append_bytes(var r, "</pre></div></div>");
     }
 
     out.append_bytes(var r, "</section>");
+    return move out;
+}
+
+fn render_guide_roadmap(
+    var r: mem::Region,
+    lessons: array::Array<LessonVerified>,
+    is_ja: bool
+) -> string::String {
+    var out = string::new(var r);
+    let prefix = if is_ja { "/ja/guide/" } else { "/guide/" };
+    let start_href = if is_ja { "/ja/guide/hello/" } else { "/guide/hello/" };
+    let pg_href = if is_ja { "/ja/playground/" } else { "/playground/" };
+    let start_label = if is_ja { "第 01 章から始める →" } else { "Start Chapter 01 →" };
+    let pg_label = if is_ja { "プレイグラウンドで試す" } else { "Open Playground" };
+
+    out.append_bytes(var r, "<div class=\"roadmap-grid\">");
+    var i: i64 = 0;
+    while lessons.at(i) |item| {
+        let is_guide = match item.meta.kind {
+            Guide => true,
+            Hero => false,
+        };
+        if is_guide {
+            let t_en = item.meta.title_en.as_bytes();
+            let t_ja = item.meta.title_ja.as_bytes();
+            let s_en = item.meta.summary_en.as_bytes();
+            let s_ja = item.meta.summary_ja.as_bytes();
+            let title = if is_ja { t_ja } else { t_en };
+            let summary = if is_ja { s_ja } else { s_en };
+
+            out.append_bytes(var r, "<a class=\"roadmap-card\" href=\"");
+            out.append_bytes(var r, prefix);
+            append_html_escaped(var r, var out, item.meta.slug.as_bytes());
+            out.append_bytes(var r, "/\"><div class=\"roadmap-card-head\"><span class=\"chapter-num\">");
+            append_html_escaped(var r, var out, item.meta.id.as_bytes());
+            out.append_bytes(var r, "</span><span class=\"roadmap-title\">");
+            append_html_escaped(var r, var out, title);
+            out.append_bytes(var r, "</span></div><p class=\"roadmap-summary\">");
+            append_html_escaped(var r, var out, summary);
+            out.append_bytes(var r, "</p></a>");
+        }
+        i = i + 1;
+    }
+    out.append_bytes(var r, "</div><div class=\"cta-row\">");
+    out.append_bytes(var r, "<a class=\"btn-primary\" href=\"");
+    out.append_bytes(var r, start_href);
+    out.append_bytes(var r, "\">");
+    out.append_bytes(var r, start_label);
+    out.append_bytes(var r, "</a><a class=\"btn-secondary\" href=\"");
+    out.append_bytes(var r, pg_href);
+    out.append_bytes(var r, "\">");
+    out.append_bytes(var r, pg_label);
+    out.append_bytes(var r, "</a></div>");
     return move out;
 }
 
@@ -472,6 +592,10 @@ fn expand_directive(
 
     if bytes_eq(kind, "hero-tabs") {
         return render_hero_tabs(var r, arg, all_lessons, is_ja);
+    }
+
+    if bytes_eq(kind, "guide-roadmap") {
+        return render_guide_roadmap(var r, all_lessons, is_ja);
     }
 
     return SiteError::DirectiveError;

@@ -60,10 +60,12 @@ pub fn apply_layout(
 
     let home_href = if is_ja { "/ja/" } else { "/" };
     let guide_href = if is_ja { "/ja/guide/" } else { "/guide/" };
+    let playground_href = if is_ja { "/ja/playground/" } else { "/playground/" };
     let principles_href = if is_ja { "/ja/principles/" } else { "/principles/" };
     let install_href = if is_ja { "/ja/install/" } else { "/install/" };
 
     let guide_label = if is_ja { "ガイド" } else { "Guide" };
+    let playground_label = if is_ja { "プレイグラウンド" } else { "Playground" };
     let principles_label = if is_ja { "設計原理" } else { "Principles" };
     let install_label = if is_ja { "導入" } else { "Install" };
     let menu_label = if is_ja { "目次" } else { "Chapters" };
@@ -81,6 +83,14 @@ pub fn apply_layout(
     nav_html.append_bytes(var r, nav_link_attr(active_nav, "guide"));
     nav_html.append_bytes(var r, ">");
     nav_html.append_bytes(var r, guide_label);
+    nav_html.append_bytes(var r, "</a>");
+
+    nav_html.append_bytes(var r, "<a href=\"");
+    nav_html.append_bytes(var r, playground_href);
+    nav_html.append_bytes(var r, "\"");
+    nav_html.append_bytes(var r, nav_link_attr(active_nav, "playground"));
+    nav_html.append_bytes(var r, ">");
+    nav_html.append_bytes(var r, playground_label);
     nav_html.append_bytes(var r, "</a>");
 
     nav_html.append_bytes(var r, "<a href=\"");
@@ -132,6 +142,33 @@ pub fn apply_layout(
     var esc_desc = string::new(var r);
     append_html_escaped(var r, var esc_desc, page.description.as_bytes());
 
+    let footer_brand = if is_ja {
+        "kizu &middot; 傷を作らない。傷を隠さない。"
+    } else {
+        "kizu &middot; Do not create wounds. Do not hide wounds."
+    };
+    let releases_label = if is_ja { "リリース" } else { "Releases" };
+    var footer_links = string::new(var r);
+    footer_links.append_bytes(var r, "<a href=\"");
+    footer_links.append_bytes(var r, guide_href);
+    footer_links.append_bytes(var r, "\">");
+    footer_links.append_bytes(var r, guide_label);
+    footer_links.append_bytes(var r, "</a><a href=\"");
+    footer_links.append_bytes(var r, playground_href);
+    footer_links.append_bytes(var r, "\">");
+    footer_links.append_bytes(var r, playground_label);
+    footer_links.append_bytes(var r, "</a><a href=\"");
+    footer_links.append_bytes(var r, BENCH_URL);
+    footer_links.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">");
+    footer_links.append_bytes(var r, bench_label);
+    footer_links.append_bytes(var r, "</a><a href=\"");
+    footer_links.append_bytes(var r, REPO_URL);
+    footer_links.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">GitHub</a><a href=\"");
+    footer_links.append_bytes(var r, REPO_URL);
+    footer_links.append_bytes(var r, "/releases\" target=\"_blank\" rel=\"noopener\">");
+    footer_links.append_bytes(var r, releases_label);
+    footer_links.append_bytes(var r, "</a>");
+
     var s = string::from_bytes(var r, template);
     s = replace_all(var r, s.as_bytes(), "{{lang}}", page.lang.as_bytes());
     s = replace_all(var r, s.as_bytes(), "{{title}}", esc_title.as_bytes());
@@ -147,6 +184,8 @@ pub fn apply_layout(
     s = replace_all(var r, s.as_bytes(), "{{body_class}}", page.body_class.as_bytes());
     s = replace_all(var r, s.as_bytes(), "{{sidebar}}", page.sidebar_html.as_bytes());
     s = replace_all(var r, s.as_bytes(), "{{content}}", page.content_html.as_bytes());
+    s = replace_all(var r, s.as_bytes(), "{{footer_brand}}", footer_brand);
+    s = replace_all(var r, s.as_bytes(), "{{footer_links}}", footer_links.as_bytes());
     return move s;
 }
 
@@ -207,7 +246,13 @@ fn render_guide_sidebar(
     }
 
     let bench_ext = if is_ja { "ベンチマーク &#8599;" } else { "Benchmarks &#8599;" };
+    let pg_href = if is_ja { "/ja/playground/" } else { "/playground/" };
+    let pg_label = if is_ja { "プレイグラウンド" } else { "Playground" };
     out.append_bytes(var r, "</nav><div class=\"sidebar-links\"><a href=\"");
+    out.append_bytes(var r, pg_href);
+    out.append_bytes(var r, "\">");
+    out.append_bytes(var r, pg_label);
+    out.append_bytes(var r, "</a><a href=\"");
     out.append_bytes(var r, BENCH_URL);
     out.append_bytes(var r, "\" target=\"_blank\" rel=\"noopener\">");
     out.append_bytes(var r, bench_ext);
@@ -337,6 +382,326 @@ fn write_wasm_manifest(
     let manifest_path = join_path(var r, wasm_dir.as_bytes(), "manifest.json");
     fs::write_file(io, manifest_path.as_bytes(), out.as_bytes()) catch return SiteError::IoFailed;
     return;
+}
+
+fn append_preset_entry(
+    var r: mem::Region,
+    var out: string::String,
+    var first: bool,
+    id: []u8,
+    group: []u8,
+    title_en: []u8,
+    title_ja: []u8,
+    hint_en: []u8,
+    hint_ja: []u8,
+    chapter_slug: []u8,
+    filename: []u8,
+    source: []u8,
+    sample_output: []u8,
+    initial_diagnostic: []u8
+) -> void {
+    if !first {
+        out.append_bytes(var r, ",\n");
+    }
+    first = false;
+    out.append_bytes(var r, "    {\"id\":\"");
+    append_json_escaped(var r, var out, id);
+    out.append_bytes(var r, "\",\"group\":\"");
+    append_json_escaped(var r, var out, group);
+    out.append_bytes(var r, "\",\"title_en\":\"");
+    append_json_escaped(var r, var out, title_en);
+    out.append_bytes(var r, "\",\"title_ja\":\"");
+    append_json_escaped(var r, var out, title_ja);
+    out.append_bytes(var r, "\",\"hint_en\":\"");
+    append_json_escaped(var r, var out, hint_en);
+    out.append_bytes(var r, "\",\"hint_ja\":\"");
+    append_json_escaped(var r, var out, hint_ja);
+    out.append_bytes(var r, "\",\"chapter_slug\":\"");
+    append_json_escaped(var r, var out, chapter_slug);
+    out.append_bytes(var r, "\",\"filename\":\"");
+    append_json_escaped(var r, var out, filename);
+    out.append_bytes(var r, "\",\"source\":\"");
+    append_json_escaped(var r, var out, source);
+    out.append_bytes(var r, "\",\"sample_output\":\"");
+    append_json_escaped(var r, var out, sample_output);
+    out.append_bytes(var r, "\",\"initial_diagnostic\":\"");
+    append_json_escaped(var r, var out, initial_diagnostic);
+    out.append_bytes(var r, "\"}");
+    return;
+}
+
+fn append_learn_preset_by_slug(
+    var r: mem::Region,
+    var out: string::String,
+    var first: bool,
+    lessons: array::Array<LessonVerified>,
+    slug: []u8,
+    preset_id: []u8,
+    title_en: []u8,
+    title_ja: []u8,
+    hint_en: []u8,
+    hint_ja: []u8,
+    chapter_slug: []u8
+) -> SiteError!void {
+    let idx = find_lesson_by_slug(lessons, slug);
+    if idx < 0 {
+        return SiteError::DirectiveError;
+    }
+    if lessons.at(idx) |item| {
+        append_preset_entry(
+            var r,
+            var out,
+            var first,
+            preset_id,
+            "learn",
+            title_en,
+            title_ja,
+            hint_en,
+            hint_ja,
+            chapter_slug,
+            item.meta.entry.as_bytes(),
+            item.main_source.as_bytes(),
+            item.captured_stdout.as_bytes(),
+            ""
+        );
+    }
+    return;
+}
+
+fn append_fix_preset_by_slug(
+    var r: mem::Region,
+    var out: string::String,
+    var first: bool,
+    lessons: array::Array<LessonVerified>,
+    slug: []u8,
+    preset_id: []u8,
+    title_en: []u8,
+    title_ja: []u8,
+    hint_en: []u8,
+    hint_ja: []u8
+) -> SiteError!void {
+    let idx = find_lesson_by_slug(lessons, slug);
+    if idx < 0 {
+        return SiteError::DirectiveError;
+    }
+    if lessons.at(idx) |item| {
+        if !item.has_fail {
+            return SiteError::DirectiveError;
+        }
+        append_preset_entry(
+            var r,
+            var out,
+            var first,
+            preset_id,
+            "fix",
+            title_en,
+            title_ja,
+            hint_en,
+            hint_ja,
+            slug,
+            item.meta.fail_file.as_bytes(),
+            item.fail_source.as_bytes(),
+            "",
+            item.captured_stderr.as_bytes()
+        );
+    }
+    return;
+}
+
+fn write_playground_presets(
+    io: Io,
+    var r: mem::Region,
+    dist_dir: []u8,
+    lessons: array::Array<LessonVerified>
+) -> SiteError!void {
+    let assets_wasm_dir = join_path(var r, dist_dir, "assets/wasm");
+    fs::create_dir_all(io, assets_wasm_dir.as_bytes()) catch return SiteError::IoFailed;
+    var out = string::from_bytes(var r, "{\n  \"presets\": [\n");
+    var first = true;
+
+    try append_learn_preset_by_slug(
+        var r, var out, var first, lessons, "hello", "hello",
+        "01 Hello & Functions",
+        "01 はじめての Kizu・関数",
+        "Edit tally.label or tally.bonus and click Run",
+        "tally.label や tally.bonus を書き換えて実行",
+        "hello"
+    );
+    try append_learn_preset_by_slug(
+        var r, var out, var first, lessons, "values-borrowing", "values-borrowing",
+        "02 Values & Borrowing (var / move)",
+        "02 値セマンティクスと借用 (var / move)",
+        "Every mutation and move is marked at the call site with var or move",
+        "呼び出し側の var や move を変えて値セマンティクスと借用の挙動を確認",
+        "values-borrowing"
+    );
+    try append_learn_preset_by_slug(
+        var r, var out, var first, lessons, "regions", "regions",
+        "03 Regions & Scratch Memory",
+        "03 Region と scratch メモリ",
+        "Nested scratch regions reclaim temporary strings at block exit",
+        "ネストした scratch 領域の一時確保と親 Region へのコピーを試せます",
+        "regions"
+    );
+    try append_learn_preset_by_slug(
+        var r, var out, var first, lessons, "linear-resources", "linear-resources",
+        "04 Linear Resources (defer)",
+        "04 線形 resource と defer",
+        "Try commenting out or removing a defer release call to see the leak error",
+        "defer による解放を外して実行すると未消費エラーを確認できます",
+        "linear-resources"
+    );
+    try append_learn_preset_by_slug(
+        var r, var out, var first, lessons, "constrained-types", "constrained-types",
+        "05 Constrained Types (where)",
+        "05 制約型 (where)",
+        "Try assigning 0 to fallback: Port to see compile-time range checking",
+        "fallback: Port に 0 を代入してコンパイル時の範囲検査を試せます",
+        "constrained-types"
+    );
+    try append_learn_preset_by_slug(
+        var r, var out, var first, lessons, "errors-optionals", "errors-optionals",
+        "06 Errors & Optionals",
+        "06 エラー共用体と Optional",
+        "Change the input values to trigger try propagation and catch recovery",
+        "入力値を変えて try 伝播と catch 回復の分岐を確認できます",
+        "errors-optionals"
+    );
+    try append_learn_preset_by_slug(
+        var r, var out, var first, lessons, "enums-unions", "enums-unions",
+        "07 Enums & Tagged Unions",
+        "07 列挙型とタグ付き共用体",
+        "Remove a match arm to see Kizu's compile-time exhaustiveness check",
+        "match の分岐を 1 つ削るとコンパイル時の網羅性検査を確認できます",
+        "enums-unions"
+    );
+    try append_learn_preset_by_slug(
+        var r, var out, var first, lessons, "generics-comptime", "generics-comptime",
+        "08 Generics & Comptime",
+        "08 ジェネリクスと comptime",
+        "Add a field to Metric and run to watch comptime reflection print it",
+        "Metric にフィールドを足して実行すると comptime 型検査の出力が変わります",
+        "generics-comptime"
+    );
+    try append_learn_preset_by_slug(
+        var r, var out, var first, lessons, "hero_pqc", "pqc-x25519-mlkem768",
+        "10 Post-Quantum Crypto (X25519MLKEM768)",
+        "10 耐量子暗号 (X25519MLKEM768)",
+        "Pure-Kizu RFC 10024 key exchange compiled to Wasm right in your browser",
+        "純 Kizu の RFC 10024 耐量子鍵交換をブラウザ上でコンパイル・実行",
+        "pqc-crypto"
+    );
+    try append_fix_preset_by_slug(
+        var r, var out, var first, lessons, "regions", "fix-region-escape",
+        "Exercise A (Ch 03): Fix Region Escape",
+        "課題 A (第 03 章): Region 脱出を直す",
+        "Fix the escape by copying tmp.as_bytes() into parent region r before pushing",
+        "tmp.as_bytes() を親領域 r へコピーしてから out.push すると修正できます"
+    );
+    try append_fix_preset_by_slug(
+        var r, var out, var first, lessons, "linear-resources", "fix-linear-resource",
+        "Exercise B (Ch 04): Fix Unconsumed Resource",
+        "課題 B (第 04 章): 未消費 resource を直す",
+        "Fix the leak by consuming lease with defer lease.release() or lease.release()",
+        "defer lease.release() または lease.release() で資源を消費して修正します"
+    );
+    try append_fix_preset_by_slug(
+        var r, var out, var first, lessons, "constrained-types", "fix-constrained-range",
+        "Exercise C (Ch 05): Fix Constrained Range",
+        "課題 C (第 05 章): 制約型の境界を直す",
+        "Validate raw with Port::try_from(raw) before passing it to connect",
+        "Port::try_from(raw) で検証して Port 型を取り出してから connect に渡します"
+    );
+
+    out.append_bytes(var r, "\n  ]\n}\n");
+    try check_no_local_paths("playground-presets.json", out.as_bytes());
+    let presets_path = join_path(var r, assets_wasm_dir.as_bytes(), "playground-presets.json");
+    fs::write_file(io, presets_path.as_bytes(), out.as_bytes()) catch return SiteError::IoFailed;
+    return;
+}
+
+fn render_playground_content(
+    var r: mem::Region,
+    lessons: array::Array<LessonVerified>,
+    is_ja: bool
+) -> SiteError!string::String {
+    let hello_idx = find_lesson_by_slug(lessons, "hello");
+    if hello_idx < 0 {
+        return SiteError::DirectiveError;
+    }
+    var initial_src = string::new(var r);
+    var initial_out = string::new(var r);
+    if lessons.at(hello_idx) |hello| {
+        initial_src = string::from_bytes(var r, hello.main_source.as_bytes());
+        initial_out = string::from_bytes(var r, hello.captured_stdout.as_bytes());
+    }
+
+    let h1 = if is_ja { "Kizu プレイグラウンド" } else { "Kizu Playground" };
+    let lead = if is_ja {
+        "ブラウザ上で Kizu コードを編集・コンパイル・実行"
+    } else {
+        "Edit, compile, and run Kizu directly in your browser"
+    };
+    let preset_label = if is_ja { "学習プリセット" } else { "Lesson preset" };
+    let run_label = if is_ja { "実行" } else { "Run" };
+    let check_label = if is_ja { "型検査" } else { "Check" };
+    let reset_label = if is_ja { "元に戻す" } else { "Reset" };
+    let copy_label = if is_ja { "コピー" } else { "Copy" };
+    let chapter_label = if is_ja { "対応する章を読む →" } else { "Read Chapter →" };
+    let initial_hint = if is_ja {
+        "tally.label や tally.bonus を書き換えて実行"
+    } else {
+        "Edit tally.label or tally.bonus and click Run"
+    };
+    let chapter_href = if is_ja { "/ja/guide/hello/" } else { "/guide/hello/" };
+    let out_label = if is_ja { "出力" } else { "Output" };
+    let ready_meta = if is_ja { "編集して実行可能" } else { "Editable · Click Run" };
+    let editor_aria = if is_ja { "Kizu プレイグラウンドエディタ" } else { "Kizu playground editor" };
+    let opt1 = if is_ja { "01 はじめての Kizu・関数" } else { "01 Hello & Functions" };
+
+    var out = string::new(var r);
+    out.append_bytes(var r, "<div class=\"pg-shell\" data-kizu-playground>");
+    out.append_bytes(var r, "<div class=\"pg-header\"><div><h1>");
+    out.append_bytes(var r, h1);
+    out.append_bytes(var r, "</h1><p class=\"lead\">");
+    out.append_bytes(var r, lead);
+    out.append_bytes(var r, "</p></div><div class=\"pg-controls\"><label class=\"pg-select-label\" for=\"pg-preset-select\">");
+    out.append_bytes(var r, preset_label);
+    out.append_bytes(var r, "</label><select id=\"pg-preset-select\" class=\"pg-select\" data-pg-preset><option value=\"hello\">");
+    out.append_bytes(var r, opt1);
+    out.append_bytes(var r, "</option></select></div></div>");
+
+    out.append_bytes(var r, "<div class=\"pg-hint-bar\"><span class=\"pg-hint\" data-pg-hint>");
+    out.append_bytes(var r, initial_hint);
+    out.append_bytes(var r, "</span><a class=\"pg-chapter-link\" data-pg-chapter href=\"");
+    out.append_bytes(var r, chapter_href);
+    out.append_bytes(var r, "\">");
+    out.append_bytes(var r, chapter_label);
+    out.append_bytes(var r, "</a></div>");
+
+    out.append_bytes(var r, "<div class=\"pg-workspace\"><section class=\"pg-pane pg-editor-pane\">");
+    out.append_bytes(var r, "<div class=\"widget-bar\"><div class=\"widget-bar-left\"><span class=\"code-file\" data-pg-file>main.kizu</span></div><div class=\"widget-bar-right\">");
+    out.append_bytes(var r, "<button type=\"button\" class=\"mini-btn\" data-pg-reset disabled>");
+    out.append_bytes(var r, reset_label);
+    out.append_bytes(var r, "</button><button type=\"button\" class=\"mini-btn\" data-pg-copy>");
+    out.append_bytes(var r, copy_label);
+    out.append_bytes(var r, "</button><button type=\"button\" class=\"mini-btn\" data-pg-check>");
+    out.append_bytes(var r, check_label);
+    out.append_bytes(var r, "</button><button type=\"button\" class=\"run-btn\" data-pg-run title=\"Ctrl/Cmd+Enter\">");
+    out.append_bytes(var r, run_label);
+    out.append_bytes(var r, "</button></div></div>");
+    append_editor_block(var r, var out, initial_src.as_bytes(), editor_aria);
+    out.append_bytes(var r, "</section>");
+
+    out.append_bytes(var r, "<section class=\"pg-pane pg-output-pane\" data-output-box>");
+    out.append_bytes(var r, "<div class=\"output-head\"><span data-output-label>");
+    out.append_bytes(var r, out_label);
+    out.append_bytes(var r, "</span><span class=\"output-meta\" data-wasm-status>");
+    out.append_bytes(var r, ready_meta);
+    out.append_bytes(var r, "</span></div><pre class=\"output-pre pg-output-pre\" data-wasm-output>");
+    append_html_escaped(var r, var out, initial_out.as_bytes());
+    out.append_bytes(var r, "</pre></section></div></div>");
+    return move out;
 }
 
 fn write_sitemap_and_robots(
@@ -562,6 +927,7 @@ pub fn build_site(
     try copy_dir_files(io, var r, "web/assets", assets_dst.as_bytes());
     try copy_dir_files(io, var r, "web/installers", dist_dir);
     try write_wasm_manifest(io, var r, dist_dir, lessons);
+    try write_playground_presets(io, var r, dist_dir, lessons);
 
     var routes = array::new<string::String>(var r);
     var html_routes = array::new<string::String>(var r);
@@ -673,6 +1039,47 @@ pub fn build_site(
     html_files.push(var r, move guide_en_html);
     html_routes.push(var r, move gr_ja2);
     html_files.push(var r, move guide_ja_html);
+
+    let pg_en_body = try render_playground_content(var r, lessons, false);
+    let pg_ja_body = try render_playground_content(var r, lessons, true);
+    let pg_en_page = PageMeta {
+        lang: string::from_bytes(var r, "en"),
+        path: string::from_bytes(var r, "/playground/"),
+        alt_lang: string::from_bytes(var r, "ja"),
+        alt_path: string::from_bytes(var r, "/ja/playground/"),
+        title: string::from_bytes(var r, "Kizu Playground — Kizu"),
+        description: string::from_bytes(var r, "Interactive Kizu browser playground with live WebAssembly compilation, real compiler diagnostics, and hands-on learning presets."),
+        body_class: string::from_bytes(var r, "page-playground"),
+        active_nav: string::from_bytes(var r, "playground"),
+        sidebar_html: string::new(var r),
+        content_html: move pg_en_body,
+    };
+    let pg_en_html = apply_layout(var r, template.as_bytes(), pg_en_page);
+    let pg_ja_page = PageMeta {
+        lang: string::from_bytes(var r, "ja"),
+        path: string::from_bytes(var r, "/ja/playground/"),
+        alt_lang: string::from_bytes(var r, "en"),
+        alt_path: string::from_bytes(var r, "/playground/"),
+        title: string::from_bytes(var r, "Kizu プレイグラウンド — Kizu"),
+        description: string::from_bytes(var r, "ブラウザ上で Kizu コードを編集し、実コンパイラで WebAssembly へコンパイル・実行できる学習プレイグラウンド。"),
+        body_class: string::from_bytes(var r, "page-playground"),
+        active_nav: string::from_bytes(var r, "playground"),
+        sidebar_html: string::new(var r),
+        content_html: move pg_ja_body,
+    };
+    let pg_ja_html = apply_layout(var r, template.as_bytes(), pg_ja_page);
+    try write_page_file(io, var r, dist_dir, "/playground/", pg_en_html.as_bytes());
+    try write_page_file(io, var r, dist_dir, "/ja/playground/", pg_ja_html.as_bytes());
+    let pgr_en = string::from_bytes(var r, "/playground/");
+    let pgr_ja = string::from_bytes(var r, "/ja/playground/");
+    routes.push(var r, move pgr_en);
+    routes.push(var r, move pgr_ja);
+    let pgr_en2 = string::from_bytes(var r, "/playground/");
+    let pgr_ja2 = string::from_bytes(var r, "/ja/playground/");
+    html_routes.push(var r, move pgr_en2);
+    html_files.push(var r, move pg_en_html);
+    html_routes.push(var r, move pgr_ja2);
+    html_files.push(var r, move pg_ja_html);
 
     var guide_indices = array::new<i64>(var r);
     var idx: i64 = 0;

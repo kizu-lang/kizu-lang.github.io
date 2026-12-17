@@ -15,22 +15,28 @@ check-sitegen:
 verify:
   kizu run tools/sitegen -- verify
 
+build-playground:
+  node tools/build-playground-wasm.mjs dist/assets/wasm
+
 build:
   rm -rf dist
   kizu run tools/sitegen -- build
+  node tools/build-playground-wasm.mjs dist/assets/wasm
 
 check-wasm:
   node tools/verify-wasm.mjs dist
 
 check: check-sitegen verify build check-wasm
   if [ -n "{{web_tools}}" ] && [ -f "{{web_tools}}/check-comments.mjs" ]; then \
-    node "{{web_tools}}/check-comments.mjs" tools web lessons; \
+    node "{{web_tools}}/check-comments.mjs" tools web lessons dist; \
     node "{{web_tools}}/check-web.mjs" dist --allow-vertical-scroll --require-og --check-idle --entry /; \
     node "{{web_tools}}/check-web.mjs" dist --allow-vertical-scroll --require-og --check-idle --entry /ja/; \
     node "{{web_tools}}/check-web.mjs" dist --allow-vertical-scroll --require-og --check-idle --entry /guide/; \
     node "{{web_tools}}/check-web.mjs" dist --allow-vertical-scroll --require-og --check-idle --entry /ja/guide/; \
     node "{{web_tools}}/check-web.mjs" dist --allow-vertical-scroll --require-og --check-idle --entry /guide/hello/; \
     node "{{web_tools}}/check-web.mjs" dist --allow-vertical-scroll --require-og --check-idle --entry /ja/guide/hello/; \
+    node "{{web_tools}}/check-web.mjs" dist --allow-vertical-scroll --require-og --check-idle --entry /playground/; \
+    node "{{web_tools}}/check-web.mjs" dist --allow-vertical-scroll --require-og --check-idle --entry /ja/playground/; \
   fi
 
 serve port="4173": build

@@ -9,15 +9,15 @@
       <li>Pure-Kizu PQC TLS 1.3 (X25519MLKEM768) &middot; HTTP/3 &middot; std::gpu (Metal / SPIR-V / PTX)</li>
     </ul>
 
+    <div class="cta-row">
+      <a class="btn-primary" href="/guide/">Start Interactive Guide</a>
+      <a class="btn-secondary" href="/playground/">Playground</a>
+      <a class="btn-secondary" href="/install/">Install v0.43.1</a>
+    </div>
+
 ```sh
 curl -fsSL https://kizu-lang.github.io/install.sh | sh
 ```
-
-    <div class="cta-row">
-      <a class="btn-primary" href="/guide/">Start the Guide</a>
-      <a class="btn-secondary" href="/install/">Install v0.43.1</a>
-      <a class="btn-secondary" href="https://kizu-lang.github.io/bench/" target="_blank" rel="noopener">Benchmarks &#8599;</a>
-    </div>
   </div>
   <div class="hero-demo">
 
@@ -25,6 +25,12 @@ curl -fsSL https://kizu-lang.github.io/install.sh | sh
 
   </div>
 </section>
+
+## Learn Kizu in 12 Hands-On Chapters
+
+Edit and run every chapter directly in your browser, including fixing real compiler errors.
+
+{{guide-roadmap:all}}
 
 ## Why Kizu
 
@@ -90,6 +96,7 @@ brew install kizu-lang/tap/kizu
 See the [Install guide](/install/) for Windows x64 instructions, release SHA-256 checksums, and `kizu init` quickstart.
 
 <div class="cta-row">
-  <a class="btn-primary" href="/guide/">Read The Kizu Guide</a>
+  <a class="btn-primary" href="/guide/">Start Interactive Guide</a>
+  <a class="btn-secondary" href="/playground/">Open Playground</a>
   <a class="btn-secondary" href="/principles/">Read the 7 Design Principles</a>
 </div>

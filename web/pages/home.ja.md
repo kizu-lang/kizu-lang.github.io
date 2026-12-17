@@ -9,15 +9,15 @@
       <li>純 Kizu 耐量子 TLS 1.3 (X25519MLKEM768) &middot; HTTP/3 &middot; std::gpu (Metal / SPIR-V / PTX)</li>
     </ul>
 
+    <div class="cta-row">
+      <a class="btn-primary" href="/ja/guide/">インタラクティブ・ガイドを始める</a>
+      <a class="btn-secondary" href="/ja/playground/">プレイグラウンド</a>
+      <a class="btn-secondary" href="/ja/install/">導入 (v0.43.1)</a>
+    </div>
+
 ```sh
 curl -fsSL https://kizu-lang.github.io/install.sh | sh
 ```
-
-    <div class="cta-row">
-      <a class="btn-primary" href="/ja/guide/">ガイドを読む</a>
-      <a class="btn-secondary" href="/ja/install/">v0.43.1 を導入</a>
-      <a class="btn-secondary" href="https://kizu-lang.github.io/bench/" target="_blank" rel="noopener">ベンチマーク &#8599;</a>
-    </div>
   </div>
   <div class="hero-demo">
 
@@ -25,6 +25,12 @@ curl -fsSL https://kizu-lang.github.io/install.sh | sh
 
   </div>
 </section>
+
+## 12 章で学ぶインタラクティブ・ガイド
+
+各章のサンプルコードとコンパイルエラー修正課題をブラウザ上で編集・実行しながら学べます。
+
+{{guide-roadmap:all}}
 
 ## Kizu の設計境界
 
@@ -90,6 +96,7 @@ brew install kizu-lang/tap/kizu
 Windows x64 の手順、リリース SHA-256 チェックサム、`kizu init` クイックスタートは [導入ガイド](/ja/install/) を参照してください。
 
 <div class="cta-row">
-  <a class="btn-primary" href="/ja/guide/">Kizu ガイドを始める</a>
+  <a class="btn-primary" href="/ja/guide/">インタラクティブ・ガイドを始める</a>
+  <a class="btn-secondary" href="/ja/playground/">プレイグラウンドを開く</a>
   <a class="btn-secondary" href="/ja/principles/">7 つの設計原理を読む</a>
 </div>

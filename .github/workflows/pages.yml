@@ -50,12 +50,22 @@ jobs:
           tar -xzf "${tmp}/${archive}" -C "${tmp}" just
           install -m 755 "${tmp}/just" "${HOME}/.local/bin/just"
 
+      - name: Cache playground compiler artifacts
+        uses: actions/cache@v4
+        with:
+          path: .cache/kizu-compiler
+          key: kizu-playground-${{ runner.os }}-2ec33427e0f906b8cf27133043541c90e3aed050
+
       - name: Verify and build site
         run: just check
 
       - name: Verify deployment invariants
         run: |
           test -f dist/install.sh
+          test -f dist/assets/wasm/kizu-playground.wasm
+          test -f dist/assets/wasm/kizu-std.json
+          test -f dist/playground/index.html
+          test -f dist/ja/playground/index.html
           test ! -e dist/bench
 
       - name: Configure Pages
